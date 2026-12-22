@@ -23,6 +23,9 @@ const CONTENT_TYPES = {
   ".json": "application/json",
 };
 
+/** Pages in an old encoding have it in their name (L9). */
+const OLD_ENCODING = ".windows-1252.html";
+
 const STRICT_CSP = [
   "default-src 'none'",
   "script-src 'self'",
@@ -55,7 +58,9 @@ createServer(async (request, response) => {
   try {
     const body = await readFile(join(ROOT, path));
     response.writeHead(200, {
-      "Content-Type": CONTENT_TYPES[extname(path)] ?? "application/octet-stream",
+      "Content-Type": path.endsWith(OLD_ENCODING)
+        ? "text/html; charset=windows-1252"
+        : (CONTENT_TYPES[extname(path)] ?? "application/octet-stream"),
       "Content-Security-Policy": STRICT_CSP,
       "Cache-Control": "no-store",
       // Without this, Chrome ignores document.domain, which some old applications rely on (L7).
