@@ -6,7 +6,7 @@ const KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 
 /** Shows the report types in the panel (U1). */
 export function showMenu(
-  { doc, labels, showBesidePoint }: Surface,
+  { doc, labels, announcer, showBesidePoint }: Surface,
   types: ReportType[],
   onChoose: (type: ReportType) => void,
 ): void {
@@ -40,4 +40,6 @@ export function showMenu(
   showBesidePoint(menu);
   // Not the first item: like in a native menu, nothing is selected until the user does so.
   menu.focus();
+  // VoiceOver doesn't read the name of a menu that has the focus itself.
+  announcer.announce(labels.menu, "status");
 }

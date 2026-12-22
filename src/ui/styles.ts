@@ -218,6 +218,15 @@ dd {
 .error {
   color: var(--error);
 }
+/* Only for screen readers. */
+.announcement {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 .actions {
   display: flex;
   flex-wrap: wrap;

@@ -52,6 +52,7 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - **A frame that said hello is remembered even when it gets no answer**, so it can be connected later.
 - **The open menu has the focus itself, not its first item**, and it flips to the other side of the pointer at an edge. Otherwise an item looks selected, or a second click chooses one.
 - **We move the focus on Tab ourselves.** Safari on a Mac skips buttons and checkboxes by default. The WebKit test build does not, so `keyboard.spec.ts` imitates it.
+- **Screen readers only hear what goes through `announcer.ts`.** VoiceOver drops a message that comes together with a focus change, or from an element that was just added or moved. So move the focus first, then announce.
 - **Disabled controls get pointer events but no click**, so the picker also accepts `pointerup`.
 - **Don't cancel `pointerdown` in the picker.** Some browsers then never send the click it waits for.
 - **Custom properties are set on `dialog` and `.overlay`, not `:host`.** A page rule such as `* { --text: red }` would win there.

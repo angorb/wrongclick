@@ -32,12 +32,13 @@ export interface ReportForm {
 }
 
 const MAX_TARGET_TEXT = 60;
-const CONFIRMATION_MS = 4000;
+/** Long enough for a screen reader to read the confirmation. */
+const CONFIRMATION_MS = 6000;
 const PRIMARY = { class: "primary", part: "button primary-button" };
 
 /** Replaces the menu in the panel with the form (U3). */
 export function showForm(surface: Surface, options: FormOptions): ReportForm {
-  const { doc, labels, panel, signal } = surface;
+  const { doc, labels, announcer, panel, signal } = surface;
   const { type, element, maxMessageLength } = options;
   let isSending = false;
   let isSent = false;
@@ -53,7 +54,7 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
   const counter = create(doc, "p", { id: "counter", class: "counter" });
   const extraFields = createFields(doc, labels, options.fields, options.draft?.fields);
   const includeValues = create(doc, "input", { type: "checkbox", id: "include", checked: "" });
-  const error = create(doc, "p", { id: "error", class: "error", part: "error", role: "alert" });
+  const error = create(doc, "p", { id: "error", class: "error", part: "error" });
   const submit = createButton(doc, labels.submit, send, PRIMARY);
   const actions = create(doc, "div", { class: "actions" }, [
     submit,
@@ -79,8 +80,7 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     actions,
     confirmation,
   ]);
-  // Stays in place for the whole report, so screen readers announce every change.
-  const status = create(doc, "p", { class: "status", part: "status", role: "status" });
+  const status = create(doc, "p", { class: "status", part: "status" });
 
   function answers(): FormAnswers {
     return {
@@ -104,10 +104,12 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
       actions.hidden = true;
       confirmation.hidden = false;
       keepWritingButton.focus();
+      announcer.announce(labels.confirmDiscard, "alert");
     }
   }
 
   function keepWriting(): void {
+    announcer.clear();
     confirmation.hidden = true;
     actions.hidden = false;
     message.focus();
@@ -122,19 +124,24 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     status.textContent = value ? labels.sending : "";
   }
 
+  function showError(text: string): void {
+    error.textContent = text;
+    announcer.announce(text, "alert");
+  }
+
   async function send(): Promise<void> {
     if (isSending) return;
     message.removeAttribute("aria-invalid");
     const missing = extraFields.findMissing();
     if (message.value.trim() === "") {
-      error.textContent = labels.messageMissing;
       message.setAttribute("aria-invalid", "true");
       message.focus();
+      showError(labels.messageMissing);
       return;
     }
     if (missing) {
-      error.textContent = fill(labels.fieldMissing, { field: missing.label });
       missing.control.focus();
+      showError(fill(labels.fieldMissing, { field: missing.label }));
       return;
     }
 
@@ -142,6 +149,7 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     // A disabled button can't keep the focus, and Esc has to keep working.
     panel.focus();
     setSending(true);
+    announcer.announce(labels.sending, "status");
     try {
       const wasSent = await options.onSubmit(answers());
       if (signal.aborted) return;
@@ -160,6 +168,7 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     fields.replaceChildren(create(doc, "div", { class: "actions" }, [close]));
     panel.prepend(status);
     close.focus();
+    announcer.announce(labels.success, "status");
     const timer = setTimeout(surface.close, CONFIRMATION_MS);
     signal.addEventListener("abort", () => clearTimeout(timer));
   }
@@ -168,13 +177,14 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     setSending(false);
     status.textContent = labels.notSent;
     if (confirmation.hidden) submit.focus();
+    announcer.announce(labels.notSent, "status");
   }
 
   function showFailure(failure: unknown): void {
     setSending(false);
-    error.textContent = failureText(labels, failure);
     submit.textContent = labels.retry;
     if (confirmation.hidden) submit.focus();
+    showError(failureText(labels, failure));
   }
 
   message.addEventListener("input", updateCounter);

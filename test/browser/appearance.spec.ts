@@ -46,7 +46,7 @@ test("U9: every visible text can be replaced", async ({ page }) => {
     await openFixture(page, "order.html", {
       endpoint,
       labels,
-      timeoutMs: 700,
+      timeoutMs: 2000,
       types: [{ id: "x", label: "[type]" }],
       fields: [
         { id: "a", label: "[type]", type: "text" },
@@ -197,8 +197,8 @@ test("I6: the main parts can be styled with ::part()", async ({ page }) => {
   expect(await isStyled("textarea", "message")).toBe("yes");
   expect(await isStyled(".primary", "primary-button")).toBe("yes");
   expect(await isStyled(".primary", "button")).toBe("yes");
-  expect(await isStyled("[role=alert]", "error")).toBe("yes");
-  expect(await isStyled("[role=status]", "status")).toBe("yes");
+  expect(await isStyled(".error", "error")).toBe("yes");
+  expect(await isStyled(".status", "status")).toBe("yes");
 });
 
 test("I1: hostile page styles don't change the UI", async ({ page }) => {

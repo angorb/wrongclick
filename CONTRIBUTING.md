@@ -38,5 +38,5 @@ Automated tests don't cover these. Use the demo page and a real mouse.
 
 1. **Safari on a Mac**, because the WebKit that the tests use isn't identical. Send a report with Option + right-click, by keyboard alone after opening the menu, and with "Point at a problem".
 2. **Alt + right-click on Windows, macOS and Linux.** On Linux, also check that the window manager doesn't take the click.
-3. **A screen reader**, such as VoiceOver or NVDA: the menu, the form labels, an error and the confirmation are all read out.
+3. **A screen reader**, such as VoiceOver or NVDA. It must read "What would you like to send?" when the menu opens, every form label, "Write a message first." for an empty message, "Discard what you wrote?" after Esc, a server error, and the confirmation.
 4. **Your own application**, if it has framesets or connected frames.

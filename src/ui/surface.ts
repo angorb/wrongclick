@@ -1,5 +1,6 @@
 import type { Config } from "../config";
 import type { Point } from "../frames/geometry";
+import { type Announcer, createAnnouncer } from "./announcer";
 import { create } from "./dom";
 import type { Labels } from "./labels";
 import { createShadow } from "./shadow";
@@ -30,6 +31,7 @@ const PRIVATE_EVENTS = [
 export interface Surface {
   doc: Document;
   labels: Labels;
+  announcer: Announcer;
   /** Covers the whole viewport. Holds the panel and the highlight. */
   dialog: HTMLDialogElement;
   /** The visible box, placed near the click. */
@@ -65,7 +67,11 @@ export function openSurface(
   const { host, root } = createShadow(doc, theme);
   // tabindex keeps the focus in the panel after a click on its text, so Esc still reaches us.
   const panel = create(doc, "div", { class: "panel", part: "panel", tabindex: "-1" });
-  const dialog = create(doc, "dialog", { "aria-label": labels.dialog }, [panel]);
+  const announcer = createAnnouncer(doc);
+  const dialog = create(doc, "dialog", { "aria-label": labels.dialog }, [
+    panel,
+    ...announcer.regions,
+  ]);
   root.append(dialog);
 
   let staysBesidePoint = false;
@@ -73,6 +79,7 @@ export function openSurface(
   const surface: Surface = {
     doc,
     labels,
+    announcer,
     dialog,
     panel,
     signal,
@@ -93,6 +100,7 @@ export function openSurface(
 
   function close(): void {
     if (signal.aborted) return;
+    announcer.clear();
     dialog.close();
     host.remove();
     controller.abort();
