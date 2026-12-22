@@ -1,6 +1,6 @@
 // Builds the ES module, the script-tag file and the type declarations into dist/.
 import { execFileSync } from "node:child_process";
-import { rmSync } from "node:fs";
+import { globSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
 rmSync("dist", { recursive: true, force: true });
@@ -25,3 +25,9 @@ await Promise.all([
 ]);
 
 execFileSync("node_modules/.bin/tsc", ["--emitDeclarationOnly"], { stdio: "inherit" });
+
+// Projects that resolve modules the way Node does need the file extension in every import.
+for (const file of globSync("dist/**/*.d.ts")) {
+  const types = readFileSync(file, "utf8");
+  writeFileSync(file, types.replace(/(from |import\()"(\.[^"]+)"/g, '$1"$2.js"'));
+}
