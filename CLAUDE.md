@@ -22,11 +22,12 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - `src/init.ts`: the instance in the top page. Connects triggers, frames and sessions.
 - `src/report-session.ts`: one report, from the open menu until it is sent or closed.
 - `src/config.ts`: all `init()` options, their defaults and checks. `src/options.ts` has the shared checking code.
-- `src/connect-frame.ts`: the entry point for cross-origin frames.
+- `src/connect-frame.ts`: the entry point for cross-origin frames. It also passes messages of frames inside it on to its own parent (F13).
+- `src/report-fields.ts`: the extra form fields and their checks. `src/ui/fields.ts` shows them.
 - `src/trigger.ts`: whether a right-click is ours, and how we take it over.
 - `src/picker.ts`: picker mode. `src/ui/shield.ts` covers frames it can't enter, so a click there still reaches us.
 - `src/log.ts`: `guarded()` for every event handler and `callHost()` for host callbacks, so no error reaches the host.
-- `src/frames/`: `tracker.ts` finds every same-origin frame. `geometry.ts` converts coordinates. `display.ts` picks the window that shows the UI. `ownership.ts` lets a frame with its own instance handle itself. `messages.ts` is the `postMessage` protocol and its validation. `connections.ts` is the parent's side of it, and `src/connect-frame.ts` the frame's side.
+- `src/frames/`: `tracker.ts` finds every same-origin frame. `geometry.ts` converts coordinates. `display.ts` picks the window that shows the UI. `ownership.ts` lets a frame with its own instance handle itself. `messages.ts` is the `postMessage` protocol and its validation. `connections.ts` is the parent's side of it, also used by connected frames that have frames of their own.
 - `src/focus.ts`: remembers the focused field, also inside frames, and gives it back.
 - `src/capture/`: everything read from the page. No UI, and nothing here sends anything. `privacy.ts` holds all privacy rules, and `text.ts` is the only code that collects text. `target.ts` and `page.ts` are the entry points.
 - `src/report/`: builds the payload, turns it into JSON and sends it. `attempt.ts` runs one attempt: every host callback plus the request, under one timeout. `src/payload-types.ts` has the payload types.
@@ -45,6 +46,8 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - **`postMessage` from code of the top page has the top page as `event.source`**, even when a listener in a frame in between sends it.
 - **Compare `view.document === doc` to see if a page is still there.** Firefox keeps `defaultView` on old documents.
 - **Create stylesheets with the constructor of the window that shows them.** They don't work across documents.
+- **Each page only trusts its direct children and its own parent.** A message from deeper down is checked, converted and made private (P3) again at every step.
+- **A frame that said hello is remembered even when it gets no answer**, so it can be connected later.
 - **Disabled controls get pointer events but no click**, so the picker also accepts `pointerup`.
 - **Don't cancel `pointerdown` in the picker.** Some browsers then never send the click it waits for.
 - **Custom properties are set on `dialog` and `.overlay`, not `:host`.** A page rule such as `* { --text: red }` would win there.
@@ -72,6 +75,6 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 
 ## Status
 
-Milestones 1 to 5 are done: everything marked Must in `REQUIREMENTS.md` except the documentation and the JSON Schema.
+Milestones 1 to 6 are done: every Must and Should in `REQUIREMENTS.md`, except the documentation and the JSON Schema.
 
-Milestone 6 adds the Should items: extra form fields (U10) and nested cross-origin frames (F13). `init()` rejects `fields` as unknown until then.
+Milestone 7 is release readiness: README, JSON Schema, open source project files, CI and the acceptance criteria.
