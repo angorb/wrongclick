@@ -6,7 +6,7 @@ const KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 
 /** Shows the report types in the panel (U1). */
 export function showMenu(
-  { doc, labels, show }: Surface,
+  { doc, labels, showBesidePoint }: Surface,
   types: ReportType[],
   onChoose: (type: ReportType) => void,
 ): void {
@@ -16,7 +16,12 @@ export function showMenu(
       part: "menuitem",
     }),
   );
-  const menu = create(doc, "div", { role: "menu", part: "menu", "aria-label": labels.menu }, items);
+  const menu = create(
+    doc,
+    "div",
+    { role: "menu", part: "menu", tabindex: "-1", "aria-label": labels.menu },
+    items,
+  );
 
   menu.addEventListener("keydown", (event) => {
     if (!KEYS.includes(event.key)) return;
@@ -32,6 +37,7 @@ export function showMenu(
     items[next]?.focus();
   });
 
-  show(menu);
-  items[0]?.focus();
+  showBesidePoint(menu);
+  // Not the first item: like in a native menu, nothing is selected until the user does so.
+  menu.focus();
 }

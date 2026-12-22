@@ -38,6 +38,8 @@ test("I3: Tab moves through the menu although the host's focus trap cancels it",
   await page.goto(fixture("focus-trap.html"));
   const { x, y } = await centerOf(page, "#save");
   await altRightClick(page, x, y);
+  await expect(page.getByRole("menu")).toBeFocused();
+  await page.keyboard.press("Tab");
   await expect(page.getByRole("menuitem", { name: "Bug report" })).toBeFocused();
   await page.keyboard.press("Tab");
   await expect(page.getByRole("menuitem", { name: "Suggestion" })).toBeFocused();

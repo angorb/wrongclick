@@ -148,7 +148,7 @@ test.describe("same-origin frames", () => {
       const frame = innermostFrame(page);
       await frame.locator("[name=qty]").focus();
       await altRightClickOn(page, frame, "#save");
-      await expect(page.getByRole("menuitem", { name: "Bug report" })).toBeFocused();
+      await expect(page.getByRole("menu")).toBeFocused();
       await page.keyboard.press("Escape");
       await expect(frame.locator("[name=qty]")).toBeFocused();
       await page.keyboard.type("9");

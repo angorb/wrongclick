@@ -50,6 +50,7 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - **Create stylesheets with the constructor of the window that shows them.** They don't work across documents.
 - **Each page only trusts its direct children and its own parent.** A message from deeper down is checked, converted and made private (P3) again at every step.
 - **A frame that said hello is remembered even when it gets no answer**, so it can be connected later.
+- **The open menu has the focus itself, not its first item**, and it flips to the other side of the pointer at an edge. Otherwise an item looks selected, or a second click chooses one.
 - **Disabled controls get pointer events but no click**, so the picker also accepts `pointerup`.
 - **Don't cancel `pointerdown` in the picker.** Some browsers then never send the click it waits for.
 - **Custom properties are set on `dialog` and `.overlay`, not `:host`.** A page rule such as `* { --text: red }` would win there.

@@ -84,7 +84,8 @@ dialog::backdrop {
   background: var(--background);
   box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
 }
-.panel:focus {
+.panel:focus,
+[role="menu"]:focus {
   outline: none;
 }
 [role="menu"] {

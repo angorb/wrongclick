@@ -40,6 +40,8 @@ export interface Surface {
   onDismiss: () => void;
   /** Replaces what is in the panel. */
   show(...content: Node[]): void;
+  /** The same, but keeps the panel from sliding under the pointer when there is little room. */
+  showBesidePoint(...content: Node[]): void;
   /** False once the page in this window was replaced or rewritten. */
   isInPage(): boolean;
   close(): void;
@@ -66,6 +68,8 @@ export function openSurface(
   const dialog = create(doc, "dialog", { "aria-label": labels.dialog }, [panel]);
   root.append(dialog);
 
+  let staysBesidePoint = false;
+
   const surface: Surface = {
     doc,
     labels,
@@ -74,6 +78,12 @@ export function openSurface(
     signal,
     onDismiss: close,
     show(...content) {
+      staysBesidePoint = false;
+      panel.replaceChildren(...content);
+      placePanel();
+    },
+    showBesidePoint(...content) {
+      staysBesidePoint = true;
       panel.replaceChildren(...content);
       placePanel();
     },
@@ -91,8 +101,14 @@ export function openSurface(
   function placePanel(): void {
     const maxX = dialog.clientWidth - panel.offsetWidth;
     const maxY = dialog.clientHeight - panel.offsetHeight;
-    panel.style.left = `${Math.max(0, Math.min(point.x, maxX))}px`;
-    panel.style.top = `${Math.max(0, Math.min(point.y, maxY))}px`;
+    let { x, y } = point;
+    if (staysBesidePoint) {
+      // Open to the other side of the pointer, as far as there is room.
+      if (x > maxX) x -= panel.offsetWidth;
+      if (y > maxY) y -= panel.offsetHeight;
+    }
+    panel.style.left = `${Math.max(0, Math.min(x, maxX))}px`;
+    panel.style.top = `${Math.max(0, Math.min(y, maxY))}px`;
   }
 
   dialog.addEventListener("keydown", (event) => {

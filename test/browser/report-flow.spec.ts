@@ -98,6 +98,30 @@ test.describe("section 3 menu and form", () => {
     }
   });
 
+  for (const [corner, x, y] of [
+    ["the middle", 300, 200],
+    ["the right edge", 760, 200],
+    ["the bottom edge", 300, 560],
+    ["the bottom right corner", 760, 560],
+  ] as const) {
+    test(`U1: no menu item looks selected when the menu opens in ${corner}`, async ({ page }) => {
+      await page.setViewportSize({ width: 800, height: 600 });
+      await openPage(page);
+      await altRightClick(page, x, y);
+      const menu = page.getByRole("menu");
+      await expect(menu).toBeFocused();
+      const items = page.getByRole("menuitem");
+      const selected = await items.evaluateAll((all) =>
+        all.filter((item) => item.matches(":focus, :hover")).map((item) => item.textContent),
+      );
+      expect(selected).toEqual([]);
+      expect(await menu.evaluate((element) => getComputedStyle(element).outlineStyle)).toBe("none");
+      // A second click in the same place must not choose anything.
+      await page.mouse.click(x, y);
+      await expect(messageBox(page)).toHaveCount(0);
+    });
+  }
+
   test("U3: the form shows the type and the selected element", async ({ page }) => {
     await openPage(page);
     await openForm(page);
@@ -327,6 +351,7 @@ test("T7: a host menu that opens on mousedown doesn't open too", async ({ page }
 test("section 12, criterion 6: the whole flow works by keyboard", async ({ page }) => {
   await openPage(page);
   await openMenu(page);
+  await page.keyboard.press("ArrowDown");
   await expect(page.getByRole("menuitem", { name: "Bug report" })).toBeFocused();
   await page.keyboard.press("ArrowUp");
   await expect(page.getByRole("menuitem", { name: "Note" })).toBeFocused();
