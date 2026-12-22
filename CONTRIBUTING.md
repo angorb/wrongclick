@@ -40,3 +40,12 @@ Automated tests don't cover these. Use the demo page and a real mouse.
 2. **Alt + right-click on Windows, macOS and Linux.** On Linux, also check that the window manager doesn't take the click.
 3. **A screen reader**, such as VoiceOver or NVDA. It must read "What would you like to send?" when the menu opens, every form label, "Write a message first." for an empty message, "Discard what you wrote?" after Esc, a server error, and the confirmation.
 4. **Your own application**, if it has framesets or connected frames.
+
+## Releasing
+
+1. Do the checks above, and give the version and date a heading in `CHANGELOG.md`. Commit that.
+2. Run `npm version patch` (or `minor`). It makes the commit and the tag.
+3. Run `git push --follow-tags`. The tag starts `.github/workflows/release.yml`, which runs all checks and stages the version on npm.
+4. Approve the staged version on npmjs.com, or with `npm stage list wrongclick` and `npm stage approve <stage-id>`. Only then can people install it.
+
+npm trusts the workflow by its file name, so renaming `release.yml` also needs a change in the package settings on npm.
