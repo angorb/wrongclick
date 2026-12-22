@@ -1,7 +1,6 @@
 {
   "name": "wrongclick",
   "version": "0.0.0",
-  "private": true,
   "description": "Right-click any element on a page to report a bug, suggestion, feature request or note.",
   "license": "MIT",
   "keywords": [
@@ -12,6 +11,12 @@
     "context-menu",
     "iframe"
   ],
+  "homepage": "https://github.com/angorb/wrongclick#readme",
+  "bugs": "https://github.com/angorb/wrongclick/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/angorb/wrongclick.git"
+  },
   "type": "module",
   "sideEffects": false,
   "main": "./dist/wrongclick.js",
@@ -37,7 +42,8 @@
     "test:unit": "vitest run",
     "test:browser": "npm run build && playwright test",
     "size": "node scripts/check-size.js",
-    "check": "npm run lint && npm run typecheck && npm run test:unit && npm run test:browser && npm run size"
+    "check": "npm run lint && npm run typecheck && npm run test:unit && npm run test:browser && npm run size",
+    "prepublishOnly": "npm run check"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.14.1",

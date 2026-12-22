@@ -385,6 +385,6 @@ None of these block development.
 
 | Question | Assumed for now |
 |---|---|
-| When to publish to npm | Not until Nick says so. Keep `"private": true` until then |
+| When to publish to npm | Version 0.1.0 is ready to publish. Nick publishes it by hand |
 | Is Alt + right-click free in the target apps and on staff machines? | Yes |
 | Do any target apps use `<frameset>`? | Possibly, so L1 is required |

@@ -2,7 +2,7 @@
 
 This project uses [semantic versioning](https://semver.org). Before 1.0.0, a minor version can have breaking changes. The payload has its own `schemaVersion`.
 
-## Unreleased
+## 0.1.0 (2026-12-22)
 
 First version:
 

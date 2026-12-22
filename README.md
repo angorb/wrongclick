@@ -13,11 +13,9 @@ There is no backend and no report viewer. You bring the endpoint.
 
 ## Quick start
 
-> Wrongclick is not on npm yet. Until it is, build it yourself: clone this repository, then run `npm install` and `npm run build`. For the npm steps below, also run `npm pack` and install the `.tgz` file it creates instead of `wrongclick`.
-
 ### With a script tag
 
-Copy `dist/wrongclick.min.js` to your application and add this to your page:
+Get `dist/wrongclick.min.js` from the npm package: run `npm pack wrongclick` and unpack the file it downloads. Or clone this repository and run `npm install` and `npm run build`. Copy the file to your application and add this to your page:
 
 ```html
 <script src="/assets/wrongclick.min.js"></script>
