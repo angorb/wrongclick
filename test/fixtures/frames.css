@@ -1,0 +1,16 @@
+body {
+  margin: 0;
+}
+iframe {
+  position: absolute;
+  top: 60px;
+  left: 80px;
+  width: 400px;
+  height: 300px;
+  padding: 11px;
+  border: 7px solid teal;
+}
+iframe.scaled {
+  transform: scale(0.5);
+  transform-origin: 0 0;
+}
