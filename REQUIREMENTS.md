@@ -305,7 +305,7 @@ By script tag:
 | I2 | It must work under a strict Content Security Policy with no `unsafe-inline` or `unsafe-eval`. Only `connect-src` for the endpoint may be needed. |
 | I3 | It must be usable when the host has a modal open, including a native `<dialog>` opened with `showModal()` and libraries that trap focus. |
 | I4 | Clicks and typing in the module's UI must not trigger the host's bubble-phase handlers, such as click-outside or keyboard shortcuts. |
-| I5 | Colors, font, radius and z-index must be themeable with documented CSS custom properties (`--wrongclick-*`). |
+| I5 | Colors, font and radius must be themeable with documented CSS custom properties (`--wrongclick-*`). |
 | I6 | Main UI parts should be exposed with `::part()`. |
 
 **Implementation notes, to validate early:**
