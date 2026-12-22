@@ -1,6 +1,6 @@
 {
   "name": "wrongclick",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Right-click any element on a page to report a bug, suggestion, feature request or note.",
   "license": "MIT",
   "keywords": [
