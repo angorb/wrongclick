@@ -2,6 +2,10 @@
 
 Right-click on whatever's wrong. Wrongclick lets the users of your web application report a bug, suggestion, feature request or note about any element on the page. It sends the report as JSON to a URL you choose.
 
+<p align="center">
+    <img width="480" alt="preview" src="https://github.com/user-attachments/assets/b243453c-3ac5-49e2-970a-ac9472e82d1c" alt="wrongclick bug report popup open on a product page, with the Yellow option highlighted and the message “Yellow is not yellow !!!”" />
+</p>
+
 - Hold Alt (Option on a Mac) and right-click an element, pick a type, write a message, submit.
 - Every report identifies the exact element, also inside iframes and shadow DOM.
 - Works in any framework or none, and in old applications: framesets, quirks mode, Prototype.js, plain HTTP.
