@@ -1,0 +1,172 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Wrongclick report",
+  "description": "The JSON that Wrongclick sends to the endpoint. New optional properties may appear without a new schemaVersion, so accept properties that are not listed here.",
+  "type": "object",
+  "required": [
+    "schemaVersion",
+    "reportId",
+    "type",
+    "message",
+    "fields",
+    "capturedAt",
+    "submittedAt",
+    "page",
+    "frame",
+    "element",
+    "client",
+    "context"
+  ],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "reportId": {
+      "description": "A UUID that stays the same when the user retries, so duplicates can be discarded.",
+      "type": "string",
+      "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
+    },
+    "type": {
+      "description": "The id of a configured report type, such as \"bug\".",
+      "type": "string",
+      "minLength": 1
+    },
+    "message": { "type": "string", "minLength": 1 },
+    "fields": {
+      "description": "Answers to extra form fields, by field id.",
+      "type": "object",
+      "additionalProperties": { "type": ["string", "boolean"] }
+    },
+    "capturedAt": {
+      "description": "When the user selected the element.",
+      "type": "string",
+      "format": "date-time"
+    },
+    "submittedAt": { "type": "string", "format": "date-time" },
+    "page": {
+      "description": "The page that called init().",
+      "type": "object",
+      "required": ["url", "title", "referrer"],
+      "properties": {
+        "url": { "type": "string" },
+        "title": { "type": "string" },
+        "referrer": { "type": "string" }
+      }
+    },
+    "frame": {
+      "description": "The frame with the element, or null when it is in the page itself.",
+      "type": ["object", "null"],
+      "required": ["path", "url", "title", "crossOrigin"],
+      "properties": {
+        "path": {
+          "description": "Each iframe, from the outermost in.",
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "required": ["selector", "shadowPath", "url"],
+            "properties": {
+              "selector": { "type": "string" },
+              "shadowPath": { "$ref": "#/definitions/shadowPath" },
+              "url": { "description": "The page inside this iframe.", "type": "string" }
+            }
+          }
+        },
+        "url": { "type": "string" },
+        "title": {
+          "description": "Null when the frame is in a private area.",
+          "type": ["string", "null"]
+        },
+        "crossOrigin": { "type": "boolean" }
+      }
+    },
+    "element": {
+      "type": "object",
+      "required": [
+        "selector",
+        "shortSelector",
+        "shadowPath",
+        "tag",
+        "text",
+        "attributes",
+        "rect",
+        "formValues"
+      ],
+      "properties": {
+        "selector": {
+          "description": "The full CSS path in the element's own document or shadow root.",
+          "type": "string"
+        },
+        "shortSelector": { "type": "string" },
+        "shadowPath": { "$ref": "#/definitions/shadowPath" },
+        "tag": { "type": "string" },
+        "text": {
+          "description": "Null when it is withheld, empty when the element has no text.",
+          "type": ["string", "null"]
+        },
+        "attributes": { "type": "object", "additionalProperties": { "type": "string" } },
+        "rect": {
+          "description": "CSS pixels, relative to the viewport of the element's document.",
+          "type": "object",
+          "required": ["x", "y", "width", "height"],
+          "properties": {
+            "x": { "type": "number" },
+            "y": { "type": "number" },
+            "width": { "type": "number" },
+            "height": { "type": "number" }
+          }
+        },
+        "formValues": {
+          "description": "Null when capture is off or the user left the values out.",
+          "type": ["array", "null"],
+          "items": {
+            "type": "object",
+            "required": ["selector", "name", "label", "type", "value", "truncated"],
+            "properties": {
+              "selector": { "type": "string" },
+              "name": { "type": "string" },
+              "label": { "type": ["string", "null"] },
+              "type": { "type": "string" },
+              "value": {
+                "description": "A list for a multiple select.",
+                "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }]
+              },
+              "checked": {
+                "description": "Only for checkboxes and radio buttons.",
+                "type": "boolean"
+              },
+              "truncated": { "type": "boolean" }
+            }
+          }
+        }
+      }
+    },
+    "client": {
+      "type": "object",
+      "required": ["userAgent", "language", "timeZone", "viewport", "scroll", "devicePixelRatio"],
+      "properties": {
+        "userAgent": { "type": "string" },
+        "language": { "type": "string" },
+        "timeZone": { "type": "string" },
+        "viewport": {
+          "type": "object",
+          "required": ["width", "height"],
+          "properties": { "width": { "type": "number" }, "height": { "type": "number" } }
+        },
+        "scroll": {
+          "type": "object",
+          "required": ["x", "y"],
+          "properties": { "x": { "type": "number" }, "y": { "type": "number" } }
+        },
+        "devicePixelRatio": { "type": "number" }
+      }
+    },
+    "context": { "description": "The host application's own data.", "type": "object" }
+  },
+  "definitions": {
+    "shadowPath": {
+      "description": "One selector per open shadow root, outermost first. Null outside shadow DOM.",
+      "type": ["array", "null"],
+      "minItems": 1,
+      "items": { "type": "string" }
+    }
+  }
+}
