@@ -39,3 +39,13 @@ export function isWholeNumber(value: unknown, minimum: number): boolean {
 export function isFilledString(value: unknown): value is string {
   return typeof value === "string" && value.trim() !== "";
 }
+
+/** An origin such as "https://erp.example.internal": no path, no wildcard and not "null" (F4). */
+export function isExactOrigin(value: unknown): boolean {
+  if (typeof value !== "string") return false;
+  try {
+    return new URL(value).origin === value;
+  } catch {
+    return false;
+  }
+}

@@ -7,7 +7,7 @@ const KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 
 /** Shows the report types in the panel (U1). */
 export function showMenu(
-  { doc, panel }: Surface,
+  { doc, show }: Surface,
   types: ReportType[],
   onChoose: (type: ReportType) => void,
 ): void {
@@ -30,6 +30,6 @@ export function showMenu(
     items[next]?.focus();
   });
 
-  panel.replaceChildren(menu);
+  show(menu);
   items[0]?.focus();
 }

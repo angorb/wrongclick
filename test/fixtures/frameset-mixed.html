@@ -1,0 +1,14 @@
+<html>
+  <head>
+    <title>Frameset with a small and a cross-origin frame</title>
+    <script src="/dist/wrongclick.min.js"></script>
+    <script src="/test/fixtures/init.js"></script>
+  </head>
+  <frameset rows="60,*">
+    <frame name="header" src="/test/fixtures/child.html">
+    <frameset cols="400,*">
+      <frame name="widgets" src="http://widgets.test/test/fixtures/child-connected.html">
+      <frame name="main" src="/test/fixtures/nested.html">
+    </frameset>
+  </frameset>
+</html>

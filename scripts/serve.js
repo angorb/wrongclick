@@ -58,6 +58,8 @@ createServer(async (request, response) => {
       "Content-Type": CONTENT_TYPES[extname(path)] ?? "application/octet-stream",
       "Content-Security-Policy": STRICT_CSP,
       "Cache-Control": "no-store",
+      // Without this, Chrome ignores document.domain, which some old applications rely on (L7).
+      "Origin-Agent-Cluster": "?0",
     });
     response.end(body);
   } catch {

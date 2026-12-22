@@ -1,4 +1,5 @@
 import { test as base, expect, type Frame, type Page } from "@playwright/test";
+import type { WrongclickPayload } from "../../src/index";
 
 /** What test/fixtures/record.js collects about the events that reach the host page. */
 interface SeenEvents {
@@ -12,6 +13,7 @@ declare global {
     reportCspViolation(text: string): void;
     seen: SeenEvents;
     wrongclick: { destroy(): void };
+    connection: { destroy(): void };
   }
 }
 
@@ -57,7 +59,11 @@ export async function altRightClick(page: Page, x: number, y: number): Promise<v
   await page.keyboard.up("Alt");
 }
 
-export async function centerOf(page: Page, selector: string): Promise<{ x: number; y: number }> {
+/** Works for elements in frames too: boundingBox() is always relative to the top page. */
+export async function centerOf(
+  page: Page | Frame,
+  selector: string,
+): Promise<{ x: number; y: number }> {
   const box = await page.locator(selector).boundingBox();
   if (!box) throw new Error(`${selector} is not visible`);
   return { x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) };
@@ -78,4 +84,45 @@ export async function chooseTypeAndWrite(page: Page, owner: Page | Frame): Promi
   await owner.getByRole("menuitem", { name: "Bug report" }).click();
   await page.keyboard.type("Total is wrong");
   await expect(owner.getByRole("textbox", { name: "Message" })).toHaveValue("Total is wrong");
+}
+
+/**
+ * Writes a report in the open menu, sends it and returns what was sent. `owner` is the page or
+ * the frame that shows the UI.
+ */
+export async function sendReport(page: Page, owner: Page | Frame): Promise<WrongclickPayload> {
+  await chooseTypeAndWrite(page, owner);
+  const sent = page.waitForRequest("**/api/feedback");
+  await owner.getByRole("button", { name: "Submit" }).click();
+  const payload = (await sent).postDataJSON();
+  await expect(owner.getByRole("status")).toContainText("Thank you");
+  await owner.getByRole("button", { name: "Close" }).click();
+  return payload;
+}
+
+/**
+ * Finds the reported element again, the way a developer would: through each iframe and shadow
+ * root in the payload (section 12, criterion 2). Returns its id.
+ */
+export async function idOfReportedElement(page: Page, payload: WrongclickPayload): Promise<string> {
+  const find = (frame: Frame, shadowPath: string[] | null, selector: string) =>
+    frame.evaluateHandle(
+      ([hosts, target]) => {
+        let root: Document | ShadowRoot = document;
+        for (const host of hosts) root = root.querySelector(host)?.shadowRoot as ShadowRoot;
+        const matches = root.querySelectorAll(target);
+        if (matches.length !== 1) throw new Error(`${matches.length} matches for ${target}`);
+        return matches[0] as Element;
+      },
+      [shadowPath ?? [], selector] as const,
+    );
+
+  let frame = page.mainFrame();
+  for (const step of payload.frame?.path ?? []) {
+    const iframe = await find(frame, step.shadowPath, step.selector);
+    frame = (await iframe.contentFrame()) as Frame;
+    expect(frame.url()).toBe(step.url);
+  }
+  const element = await find(frame, payload.element.shadowPath, payload.element.selector);
+  return element.evaluate((target) => target.id);
 }

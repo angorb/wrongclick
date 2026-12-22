@@ -1,3 +1,4 @@
+import { windowOf } from "./safe-dom";
 import { UI_TAG } from "./ui/surface";
 
 /** Old context menu plugins open on these instead of on `contextmenu`. */
@@ -15,15 +16,24 @@ function isInOwnUi(event: Event): boolean {
 
 /**
  * Returns a function that starts listening for the trigger in a window. It may be called
- * again for the same window. While `isActive` returns false, every event passes through.
+ * again for the same window. When `isActive` returns false, the event passes through unchanged.
  */
 export function createTrigger(
-  isActive: () => boolean,
+  isActive: (view: Window) => boolean,
   onTrigger: (event: MouseEvent, target: Element) => void,
   signal: AbortSignal,
 ): (view: Window) => void {
+  function isOurs(event: MouseEvent): boolean {
+    try {
+      return isActive(windowOf(event.composedPath()[0] as Element));
+    } catch {
+      // The frame changed document.domain after we attached, so it is off limits now (L7).
+      return false;
+    }
+  }
+
   function onContextMenu(event: MouseEvent): void {
-    if (!isActive() || !isTriggered(event)) return;
+    if (!isOurs(event) || !isTriggered(event)) return;
     // No native menu, and no host menu either (T7).
     event.preventDefault();
     event.stopImmediatePropagation();
@@ -31,7 +41,7 @@ export function createTrigger(
   }
 
   function hideFromHost(event: MouseEvent): void {
-    if (event.button !== 2 || !isActive()) return;
+    if (event.button !== 2 || !isOurs(event)) return;
     if (isTriggered(event)) {
       event.stopImmediatePropagation();
       // Otherwise the click moves the focus, and we couldn't give it back afterwards.

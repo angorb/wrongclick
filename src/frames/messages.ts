@@ -1,20 +1,41 @@
-import type { Point } from "./geometry";
+import type { ElementDetails, FormValue, FrameDetails } from "../payload-types";
+import type { Point, Rect } from "./geometry";
 
 /**
  * Messages between init() and connectFrame():
  *
  *   frame  -> parent  hello   the frame is ready
  *   parent -> frame   ready   the parent will handle right-clicks from now on
- *   frame  -> parent  open    the user right-clicked at `point`
+ *   frame  -> parent  open    the user right-clicked an element
  *   parent -> frame   opened  the menu is open
+ *   parent -> frame   closed  the menu or form is gone, so the focus can go back
  *   parent -> frame   bye     the parent stopped handling right-clicks
+ *
+ * The parent never sends the frame any settings (F5).
  */
-export type FrameMessage =
-  | { type: "hello" }
-  | { type: "ready" }
-  | { type: "open"; point: Point }
-  | { type: "opened" }
-  | { type: "bye" };
+export type FrameMessage = OpenMessage | { type: "hello" | "ready" | "opened" | "closed" | "bye" };
+
+export interface OpenMessage {
+  type: "open";
+  /** Both in the coordinates of the connected frame. */
+  point: Point;
+  rect: Rect | null;
+  target: FrameTarget;
+}
+
+/** What the frame captured, with its own capture settings applied (F6). */
+export interface FrameTarget {
+  element: ElementDetails;
+  frame: {
+    /** The page that called connectFrame(). */
+    pageUrl: string;
+    /** Same-origin frames between that page and the element. */
+    path: FrameDetails["path"];
+    /** The page that contains the element. */
+    url: string;
+    title: string | null;
+  };
+}
 
 const CHANNEL = "wrongclick";
 
@@ -22,25 +43,129 @@ export function post(target: Window, origin: string, message: FrameMessage): voi
   target.postMessage({ channel: CHANNEL, message }, origin);
 }
 
-/** Returns the message, or null when the data isn't exactly what we expect (F4). */
+/**
+ * Returns the message, or null when the data isn't exactly what we expect (F4). The result is
+ * a new object with only the known fields, because it ends up in the report.
+ */
 export function parseMessage(data: unknown): FrameMessage | null {
-  if (!isObject(data) || data.channel !== CHANNEL || !isObject(data.message)) return null;
-  const { type, point } = data.message;
+  try {
+    const envelope = object(data);
+    return envelope.channel === CHANNEL ? readMessage(object(envelope.message)) : null;
+  } catch {
+    return null;
+  }
+}
 
+function readMessage({ type, point, rect, target }: Fields): FrameMessage | null {
   switch (type) {
     case "hello":
     case "ready":
     case "opened":
+    case "closed":
     case "bye":
       return { type };
-    case "open":
-      if (!isObject(point) || !Number.isFinite(point.x) || !Number.isFinite(point.y)) return null;
-      return { type, point: { x: Number(point.x), y: Number(point.y) } };
+    case "open": {
+      const { x, y } = object(point);
+      const { element, frame } = object(target);
+      return {
+        type,
+        point: { x: number(x), y: number(y) },
+        rect: rect === null ? null : readRect(rect),
+        target: { element: readElement(object(element)), frame: readFrame(object(frame)) },
+      };
+    }
     default:
       return null;
   }
 }
 
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === "object" && value !== null;
+function readElement(fields: Fields): ElementDetails {
+  const attributes: Record<string, string> = {};
+  for (const [name, value] of Object.entries(object(fields.attributes))) {
+    attributes[name] = string(value);
+  }
+  return {
+    selector: string(fields.selector),
+    shortSelector: string(fields.shortSelector),
+    shadowPath: readShadowPath(fields.shadowPath),
+    tag: string(fields.tag),
+    text: stringOrNull(fields.text),
+    attributes,
+    rect: readRect(fields.rect),
+    formValues:
+      fields.formValues === null
+        ? null
+        : list(fields.formValues).map((value) => readFormValue(object(value))),
+  };
+}
+
+function readFormValue(fields: Fields): FormValue {
+  const { value, checked } = fields;
+  return {
+    selector: string(fields.selector),
+    name: string(fields.name),
+    label: stringOrNull(fields.label),
+    type: string(fields.type),
+    value: Array.isArray(value) ? value.map(string) : string(value),
+    ...(checked === undefined ? {} : { checked: boolean(checked) }),
+    truncated: boolean(fields.truncated),
+  };
+}
+
+function readFrame(fields: Fields): FrameTarget["frame"] {
+  return {
+    pageUrl: string(fields.pageUrl),
+    path: list(fields.path).map((item) => {
+      const step = object(item);
+      return {
+        selector: string(step.selector),
+        shadowPath: readShadowPath(step.shadowPath),
+        url: string(step.url),
+      };
+    }),
+    url: string(fields.url),
+    title: stringOrNull(fields.title),
+  };
+}
+
+function readRect(value: unknown): Rect {
+  const { x, y, width, height } = object(value);
+  return { x: number(x), y: number(y), width: number(width), height: number(height) };
+}
+
+function readShadowPath(value: unknown): string[] | null {
+  return value === null ? null : list(value).map(string);
+}
+
+// Each of these returns the value when it has the right type and throws when it doesn't.
+
+type Fields = Record<string, unknown>;
+
+function object(value: unknown): Fields {
+  if (typeof value === "object" && value !== null && !Array.isArray(value)) return value as Fields;
+  throw new TypeError("Expected an object");
+}
+
+function list(value: unknown): unknown[] {
+  if (Array.isArray(value)) return value;
+  throw new TypeError("Expected a list");
+}
+
+function string(value: unknown): string {
+  if (typeof value === "string") return value;
+  throw new TypeError("Expected a string");
+}
+
+function stringOrNull(value: unknown): string | null {
+  return value === null ? null : string(value);
+}
+
+function number(value: unknown): number {
+  if (Number.isFinite(value)) return value as number;
+  throw new TypeError("Expected a number");
+}
+
+function boolean(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  throw new TypeError("Expected true or false");
 }

@@ -40,6 +40,12 @@ test.each([
     { endpoint: "/a", frames: { allowedOrigins: ["https://a.test/"] } },
     "frames.allowedOrigins",
   ],
+  ["a text sameOrigin", { endpoint: "/a", frames: { sameOrigin: "no" } }, "frames.sameOrigin"],
+  [
+    "a null origin",
+    { endpoint: "/a", frames: { allowedOrigins: ["null"] } },
+    "frames.allowedOrigins",
+  ],
   ["a misspelled option", { endpoint: "/a", endPoint: "/b" }, "endPoint"],
 ])("section 7: rejects %s and names the option", (_name, options, name) => {
   expect(() => resolveConfig(options as never)).toThrow(`[wrongclick] ${name} `);

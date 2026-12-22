@@ -1,5 +1,5 @@
 import { type CaptureOptions, type ResolvedCapture, resolveCapture } from "./capture/options";
-import { isFilledString, isWholeNumber, type Rule, resolveOptions } from "./options";
+import { isExactOrigin, isFilledString, isWholeNumber, type Rule, resolveOptions } from "./options";
 
 export interface ReportType {
   id: string;
@@ -7,6 +7,8 @@ export interface ReportType {
 }
 
 export interface FrameOptions {
+  /** Set to false to ignore right-clicks in same-origin frames. Default true. */
+  sameOrigin?: boolean;
   /** Exact origins of cross-origin frames that may call connectFrame(). */
   allowedOrigins?: string[];
 }
@@ -47,7 +49,7 @@ const DEFAULTS: Required<InitOptions> = {
   frames: {},
 };
 
-const FRAME_DEFAULTS: Required<FrameOptions> = { allowedOrigins: [] };
+const FRAME_DEFAULTS: Required<FrameOptions> = { sameOrigin: true, allowedOrigins: [] };
 
 const ENDPOINT_HELP = 'the address that receives reports, such as "/api/feedback"';
 const isObject = (value: unknown): value is Record<string, unknown> =>
@@ -66,6 +68,7 @@ const RULES: Record<keyof InitOptions, Rule> = {
 };
 
 const FRAME_RULES: Record<keyof FrameOptions, Rule> = {
+  sameOrigin: [(value) => typeof value === "boolean", "true or false"],
   allowedOrigins: [
     (value) => Array.isArray(value) && value.every(isExactOrigin),
     'a list of exact origins without a path, such as "https://widgets.example.internal"',
@@ -89,13 +92,4 @@ function isTypeList(value: unknown): boolean {
     (type) => isObject(type) && isFilledString(type.id) && isFilledString(type.label),
   );
   return areComplete && new Set(value.map((type) => type.id)).size === value.length;
-}
-
-function isExactOrigin(value: unknown): boolean {
-  if (typeof value !== "string") return false;
-  try {
-    return new URL(value).origin === value;
-  } catch {
-    return false;
-  }
 }

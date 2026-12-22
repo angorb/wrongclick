@@ -34,10 +34,14 @@ export interface Surface {
   dialog: HTMLDialogElement;
   /** The visible box, placed near the click. */
   panel: HTMLElement;
-  /** Aborts when the surface closes. */
+  /** Aborts right after the surface has closed. */
   signal: AbortSignal;
   /** Called for Esc and for a click outside the panel. */
   onDismiss: () => void;
+  /** Replaces what is in the panel. */
+  show(...content: Node[]): void;
+  /** False once the page in this window was replaced or rewritten. */
+  isInPage(): boolean;
   close(): void;
 }
 
@@ -64,14 +68,25 @@ export function openSurface(doc: Document, point: Point): Surface {
   const dialog = create(doc, "dialog", { "aria-label": labels.dialog }, [panel]);
   shadow.append(dialog);
 
-  const surface: Surface = { doc, dialog, panel, signal, onDismiss: close, close };
+  const surface: Surface = {
+    doc,
+    dialog,
+    panel,
+    signal,
+    onDismiss: close,
+    show(...content) {
+      panel.replaceChildren(...content);
+      placePanel();
+    },
+    isInPage: () => host.isConnected && view.document === doc,
+    close,
+  };
 
   function close(): void {
     if (signal.aborted) return;
-    controller.abort();
-    // Closing a modal dialog gives the focus back to where it was.
     dialog.close();
     host.remove();
+    controller.abort();
   }
 
   function placePanel(): void {

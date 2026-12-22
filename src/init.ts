@@ -1,22 +1,29 @@
 import { capturePage } from "./capture/page";
-import { captureTarget } from "./capture/target";
+import { type CapturedTarget, captureTarget, targetFromFrame } from "./capture/target";
 import { type InitOptions, resolveConfig } from "./config";
+import { rememberFocus } from "./focus";
+import { findDisplay } from "./frames/display";
 import {
-  findDisplayWindow,
   type Point,
   pointFromFrame,
   pointInWindow,
+  type Rect,
+  rectFromFrame,
   rectInWindow,
 } from "./frames/geometry";
-import { parseMessage, post } from "./frames/messages";
+import { type OpenMessage, parseMessage, post } from "./frames/messages";
+import { claimDocument, isOwnedByInner, releaseDocument } from "./frames/ownership";
 import { trackFrames } from "./frames/tracker";
 import { type ReportSession, startSession } from "./report-session";
-import { read, windowOf } from "./safe-dom";
+import { read, rectOf, windowOf } from "./safe-dom";
 import { createTrigger } from "./trigger";
 
 export interface WrongclickInstance {
   destroy(): void;
 }
+
+/** Where the menu opens when the clicked element is in another frame of a frameset. */
+const ELSEWHERE: Point = { x: 24, y: 24 };
 
 export function init(options: InitOptions): WrongclickInstance {
   const config = resolveConfig(options);
@@ -26,73 +33,102 @@ export function init(options: InitOptions): WrongclickInstance {
   const connectedFrames = new Map<Window, string>();
   let session: ReportSession | null = null;
 
-  /** Opens the menu for `element`, with the pointer at `point` in the element's window. */
-  function open(element: Element, point: Point): void {
+  /**
+   * Opens the menu. `point` and `getRect` use the coordinates of `view`, the innermost window
+   * we can reach: the one with the element, or with the cross-origin frame around it.
+   */
+  function open(
+    view: Window,
+    point: Point,
+    target: CapturedTarget,
+    getRect: () => Rect | null,
+    onClose?: () => void,
+  ): void {
     // Never replace a form the user has written in (U7).
     if (session?.isOpen() && session.hasText()) return;
     session?.close();
 
-    const view = windowOf(element);
-    const display = findDisplayWindow(view, root);
+    const display = findDisplay(view, root);
+    if (!display) return;
+    const restoreFocus = rememberFocus(root);
     session = startSession(config, {
-      doc: display.document,
-      point: pointInWindow(view, display, point),
+      view: display.view,
+      point: display.isElsewhere ? ELSEWHERE : pointInWindow(view, display.view, point),
       capturedAt: new Date(),
       page: capturePage(root),
-      target: captureTarget(element, root, config.capture),
+      target,
       getRect: () => {
-        if (!read(element, "isConnected")) return null;
-        const rect = read(element, "getBoundingClientRect").call(element);
-        return rectInWindow(view, display, rect);
+        const rect = display.isElsewhere ? null : getRect();
+        return rect && rectInWindow(view, display.view, rect);
+      },
+      onClose: () => {
+        restoreFocus();
+        onClose?.();
       },
     });
   }
 
-  const listenForTrigger = createTrigger(
-    () => true,
-    (event, target) => open(target, { x: event.clientX, y: event.clientY }),
-    signal,
-  );
+  function onTrigger(event: MouseEvent, element: Element): void {
+    const point = { x: event.clientX, y: event.clientY };
+    const target = captureTarget(element, root, config.capture);
+    open(windowOf(element), point, target, () => rectOf(element));
+  }
 
   function onMessage(event: MessageEvent): void {
     if (!config.frames.allowedOrigins.includes(event.origin)) return;
     const message = parseMessage(event.data);
     const receiver = event.currentTarget as Window;
-    const frame = findFrame(receiver.document, event.source);
+    const frame = tracker.findFrame(receiver.document, event.source);
     if (!message || !frame) return;
     const source = event.source as Window;
 
-    if (message.type === "hello") {
+    // Without a window to show the menu, let the frame keep its native one (F7).
+    if (message.type === "hello" && findDisplay(receiver, root)) {
+      for (const known of connectedFrames.keys()) {
+        if (known.closed) connectedFrames.delete(known);
+      }
       connectedFrames.set(source, event.origin);
       post(source, event.origin, { type: "ready" });
     }
     if (message.type === "open") {
-      // Until frames send their own element (milestone 4), this reports the iframe itself.
-      open(frame, pointFromFrame(frame, message.point));
+      openFromFrame(receiver, frame, message, () => {
+        if (!source.closed) post(source, event.origin, { type: "closed" });
+      });
       post(source, event.origin, { type: "opened" });
     }
   }
 
-  trackFrames(
+  function openFromFrame(
+    receiver: Window,
+    frame: Element,
+    message: OpenMessage,
+    onClose: () => void,
+  ): void {
+    const { point, rect } = message;
+    const target = targetFromFrame(frame, message.target, root);
+    const getRect = () => (rect && read(frame, "isConnected") ? rectFromFrame(frame, rect) : null);
+    open(receiver, pointFromFrame(frame, point), target, getRect, onClose);
+  }
+
+  const listenForTrigger = createTrigger((view) => !isOwnedByInner(view, root), onTrigger, signal);
+  const tracker = trackFrames({
     root,
-    (view) => {
+    includeFrames: config.frames.sameOrigin,
+    attach: (view) => {
       listenForTrigger(view);
       view.addEventListener("message", onMessage, { signal });
+      session?.restoreIn(view);
     },
     signal,
-  );
+  });
+  claimDocument(root.document);
 
   return {
     destroy() {
       session?.close();
       for (const [frame, origin] of connectedFrames) post(frame, origin, { type: "bye" });
       controller.abort();
+      releaseDocument(root.document);
     },
   };
-}
-
-function findFrame(doc: Document, source: MessageEventSource | null): Element | undefined {
-  return [...doc.querySelectorAll("iframe, frame")].find(
-    (frame) => (frame as HTMLIFrameElement).contentWindow === source,
-  );
 }

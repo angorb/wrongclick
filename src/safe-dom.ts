@@ -1,3 +1,5 @@
+import type { Rect } from "./frames/geometry";
+
 /**
  * Reads a DOM property or method the way the browser defined it.
  *
@@ -40,8 +42,19 @@ export function documentOf(element: Element): Document {
   return read(element, "ownerDocument");
 }
 
+/** The window that shows the element. Null, whatever the type says, after it navigated away. */
 export function windowOf(element: Element): Window {
   return read(documentOf(element), "defaultView") as Window;
+}
+
+/** The element's position in its own viewport, or null when its page no longer shows it. */
+export function rectOf(element: Element): Rect | null {
+  // Firefox keeps defaultView on a page that was navigated away, so compare the documents.
+  if (!read(element, "isConnected") || windowOf(element)?.document !== documentOf(element)) {
+    return null;
+  }
+  const { x, y, width, height } = read(element, "getBoundingClientRect").call(element);
+  return { x, y, width, height };
 }
 
 export function isElement(node: Node): node is Element {

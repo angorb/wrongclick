@@ -14,6 +14,8 @@ export interface FormOptions {
   type: ReportType;
   element: ElementDetails;
   maxMessageLength: number;
+  /** What the user had already entered in a form that this one replaces. */
+  draft?: FormAnswers | undefined;
   /** Sends one attempt. Rejects when it failed. */
   onSubmit: (answers: FormAnswers) => Promise<void>;
 }
@@ -21,6 +23,8 @@ export interface FormOptions {
 export interface ReportForm {
   /** Whether closing would lose something the user wrote (U7). */
   hasText(): boolean;
+  /** The current answers, or null once the report was sent. */
+  draft(): FormAnswers | null;
 }
 
 const MAX_TARGET_TEXT = 60;
@@ -72,6 +76,10 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
   // Stays in place for the whole report, so screen readers announce every change.
   const status = create(doc, "p", { class: "status", role: "status" });
 
+  function answers(): FormAnswers {
+    return { message: message.value, includeFormValues: includeValues.checked };
+  }
+
   function hasText(): boolean {
     return !isSent && message.value.trim() !== "";
   }
@@ -118,10 +126,7 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     panel.focus();
     setSending(true);
     try {
-      await options.onSubmit({
-        message: message.value,
-        includeFormValues: includeValues.checked,
-      });
+      await options.onSubmit(answers());
       if (!signal.aborted) showSuccess();
     } catch (failure) {
       if (!signal.aborted) showFailure(failure);
@@ -155,11 +160,15 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     });
   }
 
+  if (options.draft) {
+    message.value = options.draft.message;
+    includeValues.checked = options.draft.includeFormValues;
+  }
   updateCounter();
   surface.onDismiss = dismiss;
-  panel.replaceChildren(fields, status);
+  surface.show(fields, status);
   message.focus();
-  return { hasText };
+  return { hasText, draft: () => (isSent ? null : answers()) };
 }
 
 function describeTarget(doc: Document, element: ElementDetails): HTMLElement {

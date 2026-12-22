@@ -38,28 +38,33 @@ export function pointInWindow(from: Window, to: Window, point: Point): Point {
   return result;
 }
 
-/** A rectangle in `from`, converted to the coordinates of `to`. */
-export function rectInWindow(from: Window, to: Window, rect: DOMRect): Rect {
-  const start = pointInWindow(from, to, { x: rect.left, y: rect.top });
-  const end = pointInWindow(from, to, { x: rect.right, y: rect.bottom });
+/** Converts a rectangle inside a frame, like pointFromFrame(). */
+export function rectFromFrame(frame: Element, rect: Rect): Rect {
+  const start = pointFromFrame(frame, rect);
+  const end = pointFromFrame(frame, { x: rect.x + rect.width, y: rect.y + rect.height });
   return { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y };
 }
 
-function showsFrameset(view: Window): boolean {
-  return view.document.body?.localName === "frameset";
+/**
+ * Converts a rectangle in `from` to the coordinates of `to`. Keeps only the part that the
+ * frames in between show, or returns null when that is nothing.
+ */
+export function rectInWindow(from: Window, to: Window, rect: Rect): Rect | null {
+  let current = from;
+  let result: Rect | null = rect;
+  while (result && current !== to && current.frameElement) {
+    result = visiblePart(current, result);
+    if (result) result = rectFromFrame(current.frameElement, result);
+    current = current.parent;
+  }
+  return result;
 }
 
-/**
- * Finds the window that shows the UI for a click in `clicked`. That is `root`, the window that
- * called init(), except in frameset pages: they can't display UI themselves, so the outermost
- * frame with a normal page is used (L1).
- */
-export function findDisplayWindow(clicked: Window, root: Window): Window {
-  let display = clicked;
-  let current = clicked;
-  while (current !== root) {
-    current = current.parent;
-    if (!showsFrameset(current)) display = current;
-  }
-  return display;
+/** The part of a rectangle that is inside the window's viewport, or null. */
+export function visiblePart(view: Window, rect: Rect): Rect | null {
+  const x = Math.max(0, rect.x);
+  const y = Math.max(0, rect.y);
+  const width = Math.min(view.innerWidth, rect.x + rect.width) - x;
+  const height = Math.min(view.innerHeight, rect.y + rect.height) - y;
+  return width > 0 && height > 0 ? { x, y, width, height } : null;
 }
