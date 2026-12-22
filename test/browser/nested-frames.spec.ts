@@ -74,7 +74,34 @@ async function expectNativeMenu(page: Page, frame: Frame): Promise<void> {
   await expect(page.locator("wrongclick-ui")).toHaveCount(0);
 }
 
-async function expectHighlightOn(page: Page, frame: Frame, selector: string): Promise<void> {
+/** Starts the picker and waits until it runs in the inner frame too. */
+async function startPicker(page: Page, inner: Frame): Promise<void> {
+  const picking = await listenFor(inner, "pick");
+  await page.evaluate(() => window.wrongclick.startPicker());
+  await picking();
+}
+
+/** Delivers every hover message late, as on a slow computer. */
+async function delayHoverMessages(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const original = window.addEventListener;
+    const addEventListener = (type: string, listener: unknown, options?: object) => {
+      const handle = listener as (event: unknown) => void;
+      const late = (event: MessageEvent) => {
+        const { data, origin, source, currentTarget } = event;
+        if (data?.message?.type !== "hover") return handle(event);
+        // The event forgets its currentTarget after it was delivered.
+        const copy = { type, data, origin, source, currentTarget };
+        setTimeout(() => handle(copy), 200);
+      };
+      const isMessage = type === "message";
+      original.call(window, type, (isMessage ? late : listener) as EventListener, options);
+    };
+    Object.assign(window, { addEventListener });
+  });
+}
+
+async function expectHighlightOn(page: Page, frame: Page | Frame, selector: string): Promise<void> {
   const target = await centerOf(frame, selector);
   await expect
     .poll(async () => {
@@ -225,7 +252,7 @@ test("F13 WCAG: closing gives the focus back to the field in the inner frame", a
 
 test("F13 T4: the picker highlights and picks in the inner frame", async ({ page }) => {
   const { middle, inner } = await openNested(page);
-  await page.evaluate(() => window.wrongclick.startPicker());
+  await startPicker(page, inner);
   for (const frame of [middle, inner, middle, inner]) {
     const { x, y } = await centerOf(frame, "#save");
     await page.mouse.move(x, y, { steps: 3 });
@@ -239,10 +266,29 @@ test("F13 T4: the picker highlights and picks in the inner frame", async ({ page
   expect((await seenBy(inner)).click).toBe(0);
 });
 
+test("F13 T4: a late message from a frame doesn't move the highlight back", async ({ page }) => {
+  await delayHoverMessages(page);
+  const { middle, inner } = await openNested(page);
+  await startPicker(page, inner);
+  for (const owner of [middle, page]) {
+    const from = await centerOf(inner, "#save");
+    await page.mouse.move(from.x, from.y, { steps: 3 });
+    await expectHighlightOn(page, inner, "#save");
+    // Over something else in the inner frame, and out of it before its message arrives.
+    const other = await centerOf(inner, "[name=qty]");
+    await page.mouse.move(other.x, other.y);
+    const to = await centerOf(owner, owner === page ? "h1" : "#save");
+    await page.mouse.move(to.x, to.y);
+    // Long enough for the late messages to arrive through both frames.
+    await page.waitForTimeout(600);
+    await expectHighlightOn(page, owner, owner === page ? "h1" : "#save");
+  }
+});
+
 test("F13 T4: Esc in the inner frame cancels the picker everywhere", async ({ page }) => {
   const { middle, inner } = await openNested(page);
   await inner.locator("[name=qty]").focus();
-  await page.evaluate(() => window.wrongclick.startPicker());
+  await startPicker(page, inner);
   const point = await centerOf(inner, "#save");
   await page.mouse.move(point.x, point.y, { steps: 3 });
   await expectHighlightOn(page, inner, "#save");
@@ -255,17 +301,19 @@ test("F13 T4: Esc in the inner frame cancels the picker everywhere", async ({ pa
   }
 });
 
-/** Resolves when the frame receives a message of this type. */
-function nextMessage(frame: Frame, type: string): Promise<void> {
-  return frame.evaluate(
-    (wanted) =>
-      new Promise((resolve) => {
+/** Starts listening in the frame. The result waits until a message of this type has arrived. */
+async function listenFor(frame: Frame, type: string): Promise<() => Promise<void>> {
+  const handle = await frame.evaluateHandle(
+    (wanted) => ({
+      received: new Promise<void>((resolve) => {
         window.addEventListener("message", ({ data }) => {
           if (data.message.type === wanted) resolve();
         });
       }),
+    }),
     type,
   );
+  return () => handle.evaluate(({ received }) => received);
 }
 
 /** Alt + right-click without moving the pointer, so the frame gets no reason to ask again. */
@@ -288,9 +336,9 @@ test("F13: enable() reaches the inner frame at once, also when it loaded while d
   await altRightClickInPlace(page);
   await expect.poll(async () => (await seenBy(inner)).contextmenu).toEqual([{ prevented: false }]);
 
-  const isReady = nextMessage(inner, "ready");
+  const isReady = await listenFor(inner, "ready");
   await page.evaluate(() => window.wrongclick.enable());
-  await isReady;
+  await isReady();
   await altRightClickInPlace(page);
   await expect(page.getByRole("menu")).toBeVisible();
 });
@@ -299,9 +347,9 @@ test("F13 F7: the inner frame hears that the menu opened, so it stays connected"
   page,
 }) => {
   const { inner } = await openNested(page);
-  const isOpened = nextMessage(inner, "opened");
+  const isOpened = await listenFor(inner, "opened");
   await altRightClickOn(page, inner, "#save");
-  await isOpened;
+  await isOpened();
 });
 
 test("F13 T4: canceling in the top page also ends the picker in the inner frame", async ({
@@ -309,15 +357,15 @@ test("F13 T4: canceling in the top page also ends the picker in the inner frame"
 }) => {
   const { inner } = await openNested(page);
   await page.locator("body > #save").focus();
-  await page.evaluate(() => window.wrongclick.startPicker());
+  await startPicker(page, inner);
   const { x, y } = await centerOf(inner, "#save");
   await page.mouse.move(x, y, { steps: 3 });
   await expectHighlightOn(page, inner, "#save");
   // The message needs a few milliseconds through two frames, and this click is faster.
-  const isOver = nextMessage(inner, "unpick");
+  const isOver = await listenFor(inner, "unpick");
   await page.keyboard.press("Escape");
   await expect(page.locator("wrongclick-ui")).toHaveCount(0);
-  await isOver;
+  await isOver();
   await page.mouse.click(x, y);
   await expect.poll(async () => (await seenBy(inner)).click).toBe(1);
 });

@@ -162,6 +162,7 @@ export function init(options: InitOptions): WrongclickInstance {
     isPicking: () => picker.isRunning(),
     onOpen: openFromFrame,
     onHover: (receiver, frame, rect) => {
+      if (!picker.mayBeOver(frame)) return;
       showHover(receiver, () => rect && positionFromFrame(frame, rect));
     },
     onCancelPicking: stopPickingEverywhere,

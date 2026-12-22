@@ -206,6 +206,7 @@ export function connectFrame(options: ConnectFrameOptions): FrameConnection {
       });
     },
     onHover: (receiver, frame, rect) => {
+      if (!picker.mayBeOver(frame)) return;
       send({ type: "hover", rect: visibleRect(receiver, rect && rectFromFrame(frame, rect)) });
     },
     onCancelPicking: () => send({ type: "cancel" }),

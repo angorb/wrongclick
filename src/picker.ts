@@ -33,6 +33,11 @@ export interface Picker {
   start(): void;
   stop(): void;
   isRunning(): boolean;
+  /**
+   * Whether the pointer can be in this frame. A message from a frame takes a moment, and by then
+   * the pointer may be over something else.
+   */
+  mayBeOver(frame: Element): boolean;
 }
 
 /**
@@ -42,6 +47,8 @@ export interface Picker {
 export function createPicker(input: PickerInput): Picker {
   let running = false;
   let hovered: Element | null = null;
+  /** The last element under the pointer. For a frame we can enter, that is the frame itself. */
+  let latest: Element | null = null;
   let shield: Shield | null = null;
   let clickTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -108,6 +115,7 @@ export function createPicker(input: PickerInput): Picker {
   }
 
   function hover(element: Element): void {
+    latest = element;
     const name = read(element, "localName");
     if (name === "iframe" || name === "frame") {
       // The frame reports what is under the pointer itself.
@@ -137,6 +145,7 @@ export function createPicker(input: PickerInput): Picker {
   function stop(): void {
     running = false;
     hovered = null;
+    latest = null;
     clearTimeout(clickTimer);
     removeShield();
   }
@@ -154,6 +163,7 @@ export function createPicker(input: PickerInput): Picker {
     },
     stop,
     isRunning: () => running,
+    mayBeOver: (frame) => !latest || latest === frame,
   };
 }
 
