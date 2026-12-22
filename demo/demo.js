@@ -11,6 +11,17 @@ function start() {
     trigger: { mode: mode.value },
     theme: theme.value,
     capture: { formValues: "all", formValuesScope: "form" },
+    fields: [
+      {
+        id: "severity",
+        label: "Severity",
+        type: "select",
+        options: [
+          { value: "low", label: "Annoying" },
+          { value: "high", label: "I can't work" },
+        ],
+      },
+    ],
     context: { userId: "u_123", appVersion: "4.2.0" },
   });
 }

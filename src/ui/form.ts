@@ -1,17 +1,21 @@
 import type { ReportType } from "../config";
 import type { ElementDetails, FormValue } from "../payload-types";
 import { SendError } from "../report/send";
+import type { FieldAnswers, ReportField } from "../report-fields";
 import { create, createButton } from "./dom";
+import { createFields } from "./fields";
 import { fill, type Labels } from "./labels";
 import type { Surface } from "./surface";
 
 export interface FormAnswers {
   message: string;
   includeFormValues: boolean;
+  fields: FieldAnswers;
 }
 
 export interface FormOptions {
   type: ReportType;
+  fields: ReportField[];
   element: ElementDetails;
   maxMessageLength: number;
   /** What the user had already entered in a form that this one replaces. */
@@ -47,6 +51,7 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     "aria-describedby": "counter error",
   });
   const counter = create(doc, "p", { id: "counter", class: "counter" });
+  const extraFields = createFields(doc, labels, options.fields, options.draft?.fields);
   const includeValues = create(doc, "input", { type: "checkbox", id: "include", checked: "" });
   const error = create(doc, "p", { id: "error", class: "error", part: "error", role: "alert" });
   const submit = createButton(doc, labels.submit, send, PRIMARY);
@@ -68,6 +73,7 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     create(doc, "label", { for: "message" }, [labels.message]),
     message,
     counter,
+    ...extraFields.elements,
     ...describeFormValues(doc, labels, element.formValues, includeValues),
     error,
     actions,
@@ -77,11 +83,15 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
   const status = create(doc, "p", { class: "status", part: "status", role: "status" });
 
   function answers(): FormAnswers {
-    return { message: message.value, includeFormValues: includeValues.checked };
+    return {
+      message: message.value,
+      includeFormValues: includeValues.checked,
+      fields: extraFields.answers(),
+    };
   }
 
   function hasText(): boolean {
-    return !isSent && message.value.trim() !== "";
+    return !isSent && (message.value.trim() !== "" || extraFields.hasText());
   }
 
   function dismiss(): void {
@@ -108,16 +118,23 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     submit.disabled = value;
     message.readOnly = value;
     includeValues.disabled = value;
+    extraFields.setDisabled(value);
     status.textContent = value ? labels.sending : "";
   }
 
   async function send(): Promise<void> {
     if (isSending) return;
-    message.toggleAttribute("aria-invalid", false);
+    message.removeAttribute("aria-invalid");
+    const missing = extraFields.findMissing();
     if (message.value.trim() === "") {
       error.textContent = labels.messageMissing;
       message.setAttribute("aria-invalid", "true");
       message.focus();
+      return;
+    }
+    if (missing) {
+      error.textContent = fill(labels.fieldMissing, { field: missing.label });
+      missing.control.focus();
       return;
     }
 

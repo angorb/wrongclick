@@ -11,4 +11,5 @@ export { type ConnectFrameOptions, connectFrame, type FrameConnection } from "./
 export { init, type WrongclickInstance } from "./init";
 export type * from "./payload-types";
 export type { SendError } from "./report/send";
+export type { FieldAnswers, ReportField } from "./report-fields";
 export type { Labels } from "./ui/labels";

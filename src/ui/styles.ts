@@ -92,7 +92,9 @@ dialog::backdrop {
   padding: 4px;
 }
 button,
-textarea {
+textarea,
+select,
+input {
   font: inherit;
   color: inherit;
 }
@@ -154,7 +156,9 @@ code {
 label {
   font-weight: 600;
 }
-textarea {
+textarea,
+select,
+input[type="text"] {
   display: block;
   width: 100%;
   margin-top: 4px;
@@ -163,6 +167,17 @@ textarea {
   border-radius: calc(var(--radius) * 0.75);
   background: var(--background);
   resize: vertical;
+}
+select,
+input[type="text"] {
+  min-height: 32px;
+}
+[aria-invalid] {
+  border-color: var(--error);
+}
+.field {
+  display: block;
+  margin-top: 10px;
 }
 .counter {
   color: var(--muted);

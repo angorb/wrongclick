@@ -1,6 +1,8 @@
 import { expect, test } from "vitest";
 import { resolveConfig } from "../../src/config";
 
+const FIELD = { id: "x", label: "X", type: "text" };
+
 test("section 7: has the documented defaults", () => {
   const config = resolveConfig({ endpoint: "/api/feedback" });
   expect(config).toMatchObject({ timeoutMs: 15000, maxMessageLength: 5000 });
@@ -63,6 +65,36 @@ test.each([
   ["a wrong beforeSend", { endpoint: "/a", beforeSend: {} }, "beforeSend"],
   ["a wrong onSuccess", { endpoint: "/a", onSuccess: {} }, "onSuccess"],
   ["a wrong onError", { endpoint: "/a", onError: {} }, "onError"],
+  ["fields that aren't a list", { endpoint: "/a", fields: {} }, "fields"],
+  ["a field without a label", { endpoint: "/a", fields: [{ id: "x", type: "text" }] }, "fields"],
+  ["an unknown field type", { endpoint: "/a", fields: [{ ...FIELD, type: "date" }] }, "fields"],
+  [
+    "a misspelled field setting",
+    { endpoint: "/a", fields: [{ ...FIELD, needed: true }] },
+    "fields",
+  ],
+  ["two fields with one id", { endpoint: "/a", fields: [FIELD, FIELD] }, "fields"],
+  [
+    "a select without options",
+    { endpoint: "/a", fields: [{ ...FIELD, type: "select" }] },
+    "fields",
+  ],
+  ["options on a text field", { endpoint: "/a", fields: [{ ...FIELD, options: [] }] }, "fields"],
+  [
+    "a wrong select option",
+    { endpoint: "/a", fields: [{ ...FIELD, type: "select", options: ["high"] }] },
+    "fields",
+  ],
+  [
+    "a wrong field in a type",
+    { endpoint: "/a", types: [{ id: "x", label: "X", fields: [{ id: "a" }] }] },
+    "types.fields",
+  ],
+  [
+    "a type that repeats a global field",
+    { endpoint: "/a", fields: [FIELD], types: [{ id: "x", label: "X", fields: [FIELD] }] },
+    "types.fields",
+  ],
   ["a misspelled option", { endpoint: "/a", endPoint: "/b" }, "endPoint"],
 ])("section 7: rejects %s and names the option", (_name, options, name) => {
   expect(() => resolveConfig(options as never)).toThrow(`[wrongclick] ${name} `);

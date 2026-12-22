@@ -62,6 +62,7 @@ export function startSession(config: Config, input: SessionInput): ReportSession
     chosenType = type;
     form = showForm(surface, {
       type,
+      fields: [...config.fields, ...(type.fields ?? [])],
       element: input.target.element,
       maxMessageLength: config.maxMessageLength,
       draft,
@@ -80,7 +81,6 @@ export function startSession(config: Config, input: SessionInput): ReportSession
       ...answers,
       reportId,
       type: type.id,
-      fields: {},
       capturedAt: input.capturedAt,
       submittedAt: new Date(),
       page: input.page,

@@ -1,20 +1,24 @@
 import { type CaptureOptions, type ResolvedCapture, resolveCapture } from "./capture/options";
 import {
-  isExactOrigin,
   isFilledString,
   isFunction,
   isObject,
   isOneOf,
+  isOriginList,
   isWholeNumber,
+  ORIGINS_HELP,
   type Rule,
   resolveOptions,
 } from "./options";
 import type { WrongclickPayload } from "./payload-types";
+import { FIELDS_HELP, isFieldList, type ReportField } from "./report-fields";
 import { defaultLabels, type Labels } from "./ui/labels";
 
 export interface ReportType {
   id: string;
   label: string;
+  /** Extra form fields for this type only, shown after the ones for every type. */
+  fields?: ReportField[];
 }
 
 export interface TriggerOptions {
@@ -56,6 +60,8 @@ export interface InitOptions {
   shouldTrigger?: ShouldTrigger;
   /** The report types in the menu. Default: bug, suggestion, feature and note. */
   types?: ReportType[];
+  /** Extra form fields for every type. */
+  fields?: ReportField[];
   /** Default 5000 characters. */
   maxMessageLength?: number;
   capture?: CaptureOptions;
@@ -97,6 +103,7 @@ const DEFAULTS: InitOptions = {
     { id: "feature", label: "Feature request" },
     { id: "note", label: "Note" },
   ],
+  fields: [],
   maxMessageLength: 5000,
   theme: "auto",
 };
@@ -126,6 +133,7 @@ const RULES: Record<keyof InitOptions, Rule> = {
     isTypeList,
     'a list of at least one { id, label }, each with its own id, such as { id: "bug", label: "Bug" }',
   ],
+  fields: [isFieldList, FIELDS_HELP],
   maxMessageLength: [(value) => isWholeNumber(value, 1), "a whole number, 1 or higher"],
   capture: OBJECT_RULE,
   frames: OBJECT_RULE,
@@ -146,10 +154,7 @@ const TRIGGER_RULES: Record<keyof TriggerOptions, Rule> = {
 
 const FRAME_RULES: Record<keyof FrameOptions, Rule> = {
   sameOrigin: [(value) => typeof value === "boolean", "true or false"],
-  allowedOrigins: [
-    (value) => Array.isArray(value) && value.every(isExactOrigin),
-    'a list of exact origins without a path, such as "https://widgets.example.internal"',
-  ],
+  allowedOrigins: [isOriginList, ORIGINS_HELP],
 };
 
 /** Checks everything the host passed to init() and fills in the defaults. */
@@ -157,6 +162,12 @@ export function resolveConfig(options: InitOptions): Config {
   const resolved = resolveOptions("", options ?? {}, DEFAULTS, RULES);
   if (!resolved.endpoint && !resolved.transport) {
     throw new Error(`[wrongclick] endpoint must be ${ENDPOINT_HELP}, unless you set transport.`);
+  }
+  for (const { fields = [] } of resolved.types ?? []) {
+    // Checked together, because their answers end up in one object.
+    if (!isFieldList(fields) || !isFieldList([...(resolved.fields ?? []), ...fields])) {
+      throw new Error(`[wrongclick] types.fields must be ${FIELDS_HELP}.`);
+    }
   }
   const labelRules = {} as Record<keyof Labels, Rule>;
   for (const name of Object.keys(defaultLabels) as (keyof Labels)[]) {

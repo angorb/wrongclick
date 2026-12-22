@@ -27,7 +27,12 @@ test("U9: every visible text can be replaced", async ({ page }) => {
       const attributes = [dialog, ...dialog.querySelectorAll("[aria-label]")];
       // biome-ignore lint/performance/useDomNodeTextContent: hidden text must not count.
       const text = (dialog as HTMLElement).innerText;
-      return [text, ...attributes.map((element) => element.getAttribute("aria-label") ?? "")];
+      const options = [...dialog.querySelectorAll("option")].map((option) => option.text);
+      return [
+        text,
+        ...options,
+        ...attributes.map((element) => element.getAttribute("aria-label") ?? ""),
+      ];
     });
     for (const [, name] of texts.join(" ").matchAll(/\[(\w+)\]/g)) seen.add(name as string);
     for (const text of Object.values(defaultLabels)) {
@@ -43,6 +48,16 @@ test("U9: every visible text can be replaced", async ({ page }) => {
       labels,
       timeoutMs: 700,
       types: [{ id: "x", label: "[type]" }],
+      fields: [
+        { id: "a", label: "[type]", type: "text" },
+        {
+          id: "b",
+          label: "[type]",
+          type: "select",
+          required: true,
+          options: [{ value: "v", label: "[type]" }],
+        },
+      ],
       capture: { formValues: "marked", formValuesScope: "form" },
     });
     await openMenu(page);
@@ -52,6 +67,7 @@ test("U9: every visible text can be replaced", async ({ page }) => {
     await collect();
   };
   const alert = page.getByRole("alert");
+  const answer = () => page.locator("wrongclick-ui select").selectOption("v");
 
   await open("/api/error");
   await submit.click();
@@ -61,6 +77,10 @@ test("U9: every visible text can be replaced", async ({ page }) => {
   await page.keyboard.press("Escape");
   await collect();
   await submit.click();
+  await submit.click();
+  await expect(alert).toHaveText("[fieldmissing]");
+  await collect();
+  await answer();
   await submit.click();
   await expect(alert).toHaveText("[errorstatus]");
   await collect();
@@ -73,6 +93,7 @@ test("U9: every visible text can be replaced", async ({ page }) => {
     await open(endpoint);
     await page.keyboard.press("Shift+Tab");
     await page.locator("wrongclick-ui textarea").fill("x");
+    await answer();
     await submit.click();
     if (label === "[errortimeout]") {
       await expect(page.getByRole("status")).toHaveText("[sending]");
@@ -84,6 +105,7 @@ test("U9: every visible text can be replaced", async ({ page }) => {
 
   await open("/api/feedback");
   await page.locator("wrongclick-ui textarea").fill("x");
+  await answer();
   await submit.click();
   await expect(page.getByRole("status")).toHaveText("[success]");
   await collect();

@@ -50,6 +50,13 @@ export function isExactOrigin(value: unknown): boolean {
   }
 }
 
+export function isOriginList(value: unknown): boolean {
+  return Array.isArray(value) && value.every(isExactOrigin);
+}
+
+export const ORIGINS_HELP =
+  'a list of exact origins without a path, such as "https://widgets.example.internal"';
+
 export function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
