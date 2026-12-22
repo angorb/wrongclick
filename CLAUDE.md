@@ -24,13 +24,16 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - `src/config.ts`: all `init()` options, their defaults and checks. `src/options.ts` has the shared checking code.
 - `src/connect-frame.ts`: the entry point for cross-origin frames.
 - `src/trigger.ts`: whether a right-click is ours, and how we take it over.
-- `src/frames/`: `tracker.ts` finds every same-origin frame. `geometry.ts` converts coordinates. `display.ts` picks the window that shows the UI. `ownership.ts` lets a frame with its own instance handle itself. `messages.ts` is the `postMessage` protocol and its validation.
+- `src/picker.ts`: picker mode. `src/ui/shield.ts` covers frames it can't enter, so a click there still reaches us.
+- `src/log.ts`: `guarded()` for every event handler and `callHost()` for host callbacks, so no error reaches the host.
+- `src/frames/`: `tracker.ts` finds every same-origin frame. `geometry.ts` converts coordinates. `display.ts` picks the window that shows the UI. `ownership.ts` lets a frame with its own instance handle itself. `messages.ts` is the `postMessage` protocol and its validation. `connections.ts` is the parent's side of it, and `src/connect-frame.ts` the frame's side.
 - `src/focus.ts`: remembers the focused field, also inside frames, and gives it back.
 - `src/capture/`: everything read from the page. No UI, and nothing here sends anything. `privacy.ts` holds all privacy rules, and `text.ts` is the only code that collects text. `target.ts` and `page.ts` are the entry points.
-- `src/report/`: builds the payload and turns it into JSON. `src/payload-types.ts` has the payload types.
+- `src/report/`: builds the payload, turns it into JSON and sends it. `attempt.ts` runs one attempt: every host callback plus the request, under one timeout. `src/payload-types.ts` has the payload types.
 - `src/safe-dom.ts`: `read(element, "property")`. Use it for every property of a host element.
-- `src/ui/surface.ts`: the shadow root and the one modal `<dialog>` that holds all UI. `menu.ts`, `form.ts` and `highlight.ts` fill it. `labels.ts` has every visible text.
+- `src/ui/surface.ts`: the shadow root and the one modal `<dialog>` that holds all UI. `menu.ts`, `form.ts` and `highlight.ts` fill it. `shadow.ts` creates the shadow root. `labels.ts` has every visible text, `styles.ts` every color and custom property.
 - `scripts/serve.js`: demo and test server with the mock endpoint (`/api/feedback`, plus `/api/error`, `/api/redirect` and `/api/slow`). It is also the browsers' proxy, so any `*.test` host name works. Fixtures get a strict CSP.
+- `test/fixtures/vendor/`: unmodified old libraries (Prototype.js, MooTools, jQuery, RequireJS) for `legacy.spec.ts`. Never shipped.
 
 ## Decisions that are easy to undo by accident
 
@@ -42,6 +45,11 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - **`postMessage` from code of the top page has the top page as `event.source`**, even when a listener in a frame in between sends it.
 - **Compare `view.document === doc` to see if a page is still there.** Firefox keeps `defaultView` on old documents.
 - **Create stylesheets with the constructor of the window that shows them.** They don't work across documents.
+- **Disabled controls get pointer events but no click**, so the picker also accepts `pointerup`.
+- **Don't cancel `pointerdown` in the picker.** Some browsers then never send the click it waits for.
+- **Custom properties are set on `dialog` and `.overlay`, not `:host`.** A page rule such as `* { --text: red }` would win there.
+- **Text direction is inherited from the page on purpose**, for right-to-left applications.
+- **A second `init()` checks its options before it replaces the first instance**, so a mistake doesn't remove a working one.
 - **Every listener gets the instance's `AbortSignal`**, so `destroy()` removes them all.
 - **Set styles through `element.style.x`**, never a `style` attribute or `<style>` tag (CSP).
 - **Read host elements through `read()`**, not `element.id`. `<input name="id">` replaces `form.id`, and any other property, with the input.
@@ -64,6 +72,6 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 
 ## Status
 
-Milestones 1 to 4 are done: scaffold, capture core, the full report flow, and iframes (F1 to F12, L1, L7, L8).
+Milestones 1 to 5 are done: everything marked Must in `REQUIREMENTS.md` except the documentation and the JSON Schema.
 
-Milestone 5 adds the remaining options: trigger modes, `shouldTrigger`, authentication, hooks, labels, theming and the instance methods. `init()` rejects those options as unknown until then.
+Milestone 6 adds the Should items: extra form fields (U10) and nested cross-origin frames (F13). `init()` rejects `fields` as unknown until then.
