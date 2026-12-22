@@ -248,6 +248,17 @@ test.describe("same-origin frames", () => {
     });
     await page.mouse.move(700, 500);
     await expectNativeMenuAt(220, 180);
+
+    // The same, but it also rewrites itself, which we watch for.
+    await page.goto(`http://a.corp.test${fixture("iframe-same.html")}`);
+    await innermostFrame(page).evaluate(() => {
+      document.domain = "corp.test";
+      document.open();
+      document.write("<!doctype html><p>Rewritten</p>");
+      document.close();
+    });
+    await altRightClick(page, 220, 180);
+    await expect(page.locator("wrongclick-ui")).toHaveCount(0);
     expect(errors).toEqual([]);
   });
 

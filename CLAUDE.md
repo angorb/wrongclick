@@ -38,7 +38,7 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - **Trigger listeners sit on `window` in the capture phase**, so they run before the page's own handlers.
 - **`trackFrames` calls `attach` repeatedly for the same window.** Only add listeners that are the same function every time.
 - **`document.open()` removes listeners but not observers**, hence the `MutationObserver` in the tracker.
-- **A frame's `document.domain` can change at any time**, so touching anything in a frame can throw. Event handlers that run in frames need a `try`.
+- **A frame's `document.domain` can change at any time.** After that its elements still work, but touching its window throws, so handlers that do need a `try`.
 - **`postMessage` from code of the top page has the top page as `event.source`**, even when a listener in a frame in between sends it.
 - **Compare `view.document === doc` to see if a page is still there.** Firefox keeps `defaultView` on old documents.
 - **Create stylesheets with the constructor of the window that shows them.** They don't work across documents.

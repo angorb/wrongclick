@@ -28,7 +28,11 @@ export function trackFrames({ root, includeFrames, attach, signal }: TrackerOpti
   const rewriteObserver = new MutationObserver((records) => {
     for (const record of records) {
       const view = (record.target as Document).defaultView;
-      if (view) attachWindow(view);
+      try {
+        if (view) attachWindow(view);
+      } catch {
+        // The frame changed document.domain after we attached, so it is off limits now (L7).
+      }
     }
   });
   signal.addEventListener("abort", () => rewriteObserver.disconnect());
@@ -54,14 +58,10 @@ export function trackFrames({ root, includeFrames, attach, signal }: TrackerOpti
   }
 
   function onFrameEvent(event: Event): void {
-    try {
-      const target = event.composedPath()[0] as Element;
-      if (target.localName !== "iframe" && target.localName !== "frame") return;
-      if (event.type === "pointerover") lastEntered = target;
-      if (includeFrames) attachFrame(target);
-    } catch {
-      // The document changed document.domain after we attached, so it is off limits now (L7).
-    }
+    const target = event.composedPath()[0] as Element;
+    if (target.localName !== "iframe" && target.localName !== "frame") return;
+    if (event.type === "pointerover") lastEntered = target;
+    if (includeFrames) attachFrame(target);
   }
 
   attachWindow(root);
