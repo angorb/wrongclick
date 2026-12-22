@@ -34,6 +34,8 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - `src/safe-dom.ts`: `read(element, "property")`. Use it for every property of a host element.
 - `src/ui/surface.ts`: the shadow root and the one modal `<dialog>` that holds all UI. `menu.ts`, `form.ts` and `highlight.ts` fill it. `shadow.ts` creates the shadow root. `labels.ts` has every visible text, `styles.ts` every color and custom property.
 - `scripts/serve.js`: demo and test server with the mock endpoint (`/api/feedback`, plus `/api/error`, `/api/redirect` and `/api/slow`). It is also the browsers' proxy, so any `*.test` host name works. Fixtures get a strict CSP.
+- `schema/payload.schema.json`: ships with the package. `schema.test.ts` fails when `payload-types.ts` or the payload gets something the schema lacks.
+- `scripts/build.js` also adds `.js` to the imports in the type declarations, because projects with `nodenext` resolution lose the types without it.
 - `test/fixtures/vendor/`: unmodified old libraries (Prototype.js, MooTools, jQuery, RequireJS) for `legacy.spec.ts`. Never shipped.
 
 ## Decisions that are easy to undo by accident
@@ -65,6 +67,8 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 
 ## Conventions
 
+- A new option, label, part or custom property goes in `README.md` too. `package.spec.ts` checks that. A new fixture page goes in the list in `acceptance.spec.ts`.
+- Anything a user notices goes in `CHANGELOG.md`.
 - American English everywhere.
 - No runtime dependencies. Ask before adding a dev dependency.
 - Put requirement IDs in test names: `test("F4: rejects ...")`.
@@ -75,6 +79,4 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 
 ## Status
 
-Milestones 1 to 6 are done: every Must and Should in `REQUIREMENTS.md`, except the documentation and the JSON Schema.
-
-Milestone 7 is release readiness: README, JSON Schema, open source project files, CI and the acceptance criteria.
+All seven milestones are done. What is left before a release needs a person: see "Checks before a release" in `CONTRIBUTING.md`.
