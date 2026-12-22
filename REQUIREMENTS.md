@@ -59,7 +59,7 @@ The name: you right-click on whatever's wrong.
 | U7 | Closing a form that contains text must ask for confirmation. |
 | U8 | Message limit: 5,000 characters, configurable. **[default]** |
 | U9 | Every visible string must be overridable. English is built in. |
-| U10 | Should support extra form fields, globally or per type: text, textarea, select and checkbox, each optionally required (for example, severity). |
+| U10 | Should support extra form fields, globally or per type: text, textarea, select and checkbox, each optionally required (for example, severity). A field is `{ id, label, type, required?, options? }`, where `options` is a list of `{ value, label }` for a select. Global fields come first, and an `id` may be used only once per form. |
 
 **Accessibility (Must):** WCAG 2.2 AA. Full keyboard operation, correct menu and dialog roles, managed focus that returns to where it was, announced status messages, sufficient contrast, and support for reduced motion.
 
@@ -206,7 +206,7 @@ For an element in an iframe, `frame` is filled in. With form values captured, so
 - `frame.path` lists each iframe from the outermost in: the selector of the iframe element in its parent document, and the URL of the page it contains. Each entry also has a `shadowPath`, with the same meaning as in S5, for an iframe that is itself inside an open shadow root. It is normally `null`. `frame.url` is the innermost one.
 - `formValues` is `null` when capture is off or the user left values out, and `[]` when it is on but nothing qualified. A multiple select reports `value` as an array. A control's `label` is `null` when it has none, when the label is private, or when `captureText` is `false`.
 - `context` holds the host's custom data. It is nested so custom names never collide with built-in ones.
-- `fields` holds answers to extra form fields.
+- `fields` holds answers to extra form fields, by field `id`: `true` or `false` for a checkbox, a string for the others. Unanswered fields are included, as `""` or `false`.
 - `rect` is in CSS pixels, relative to the viewport of the document containing the element. `client.viewport` and `client.scroll` describe the page that called `init()`.
 - `reportId` stays the same across retries of one report, so the server can discard duplicates.
 - `schemaVersion` changes only on breaking payload changes.
