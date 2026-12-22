@@ -25,6 +25,11 @@ button {
   padding: 6px 8px;
   font: inherit;
 }
+aside label {
+  display: grid;
+  max-width: 320px;
+  margin-bottom: 12px;
+}
 .hint {
   padding: 8px 12px;
   border-left: 4px solid #0b57d0;

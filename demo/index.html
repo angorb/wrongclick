@@ -12,7 +12,8 @@
     <main>
       <h1>Order 1042</h1>
       <p class="hint">
-        Hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) and right-click anything on this page.
+        Hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) and right-click anything on this page. The
+        settings on this page offer other ways.
       </p>
 
       <form>
@@ -43,6 +44,24 @@
           <option value="/api/slow">never answers (3 second timeout)</option>
         </select>
       </label>
+      <h2>Settings</h2>
+      <label>
+        Trigger
+        <select id="mode">
+          <option value="modifier">Alt + right-click</option>
+          <option value="always">every right-click</option>
+          <option value="picker">only the button below</option>
+        </select>
+      </label>
+      <label>
+        Theme
+        <select id="theme">
+          <option value="auto">like the system</option>
+          <option value="light">light</option>
+          <option value="dark">dark</option>
+        </select>
+      </label>
+      <button id="pick" type="button">Point at a problem</button>
       <h2>Received reports</h2>
       <p id="empty">Nothing yet.</p>
       <div id="reports"></div>

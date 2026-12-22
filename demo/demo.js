@@ -1,17 +1,23 @@
+const endpoint = document.querySelector("#endpoint");
+const mode = document.querySelector("#mode");
+const theme = document.querySelector("#theme");
 let wrongclick;
 
-function start(endpoint) {
+function start() {
   wrongclick?.destroy();
   wrongclick = Wrongclick.init({
-    endpoint,
+    endpoint: endpoint.value,
     timeoutMs: 3000,
+    trigger: { mode: mode.value },
+    theme: theme.value,
     capture: { formValues: "all", formValuesScope: "form" },
+    context: { userId: "u_123", appVersion: "4.2.0" },
   });
 }
 
-const endpointSelect = document.querySelector("#endpoint");
-endpointSelect.addEventListener("change", () => start(endpointSelect.value));
-start(endpointSelect.value);
+for (const select of [endpoint, mode, theme]) select.addEventListener("change", start);
+document.querySelector("#pick").addEventListener("click", () => wrongclick.startPicker());
+start();
 
 // Show what the mock endpoint received. Reports are untrusted text, so use textContent.
 let shown = "";
