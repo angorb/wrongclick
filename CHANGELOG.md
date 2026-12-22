@@ -2,7 +2,7 @@
 
 This project uses [semantic versioning](https://semver.org). Before 1.0.0, a minor version can have breaking changes. The payload has its own `schemaVersion`.
 
-## Unreleased
+## 0.1.1 (2026-12-22)
 
 - Fixed: in picker mode, the highlight could jump back to an element in a cross-origin frame after the pointer had left it.
 
