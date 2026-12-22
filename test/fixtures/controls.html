@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Every kind of control</title>
+    <script src="/test/fixtures/record.js"></script>
+    <script src="/dist/wrongclick.min.js"></script>
+  </head>
+  <body>
+    <h1 id="heading">Employee</h1>
+    <form id="form" name="form">
+      <p><label>Text <input name="text" data-fill="TYPED text" /></label></p>
+      <p><label>No type <input name="search" type="search" data-fill="TYPED search" /></label></p>
+      <p><label>Mail <input name="email" type="email" data-fill="TYPED@email" /></label></p>
+      <p><label>Phone <input name="tel" type="tel" data-fill="TYPED tel" /></label></p>
+      <p><label>Site <input name="url" type="url" data-fill="TYPED:url" /></label></p>
+      <p><label>Number <input name="number" type="number" data-fill="987654321" /></label></p>
+      <p><label>Date <input name="date" type="date" data-fill="2031-07-09" /></label></p>
+      <p><label>Color <input name="color" type="color" data-fill="#abcde1" /></label></p>
+      <p><label>Notes <textarea name="notes" data-fill="TYPED textarea"></textarea></label></p>
+      <p><label>One <select name="one"><option>TYPED one</option></select></label></p>
+      <p>
+        <label>Many <select name="many" multiple><option selected>TYPED many</option></select></label>
+      </p>
+      <p><label><input name="box" type="checkbox" value="TYPED box" checked /> Box</label></p>
+      <p><label><input name="radio" type="radio" value="TYPED radio" checked /> Radio</label></p>
+      <div id="editable" contenteditable="true">TYPED <b>editable</b></div>
+
+      <p><label>Password <input name="pass" type="password" data-fill="SECRET pass" /></label></p>
+      <input name="hidden" type="hidden" value="SECRET hidden" />
+      <p><label>File <input name="file" type="file" /></label></p>
+      <p><label>Card <input name="card" autocomplete="cc-number" data-fill="SECRET card" /></label></p>
+      <p>
+        <label>Code <input name="code" autocomplete="one-time-code" data-fill="SECRET code" /></label>
+      </p>
+      <div id="private" data-wrongclick-private title="SECRET title">
+        SECRET text
+        <label>Salary <input name="salary" data-fill="SECRET salary" /></label>
+        <div contenteditable="true" data-wrongclick-capture>SECRET editable</div>
+      </div>
+      <button id="save" type="button">Save</button>
+    </form>
+    <svg id="svg" width="120" height="40" role="img" aria-label="Chart">
+      <g><rect width="50" height="40" /><rect id="bar" x="60" width="50" height="40" /></g>
+    </svg>
+    <div id="host"></div>
+    <script src="/test/fixtures/init.js"></script>
+    <script src="/test/fixtures/controls.js"></script>
+  </body>
+</html>
