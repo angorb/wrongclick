@@ -80,7 +80,7 @@ Page and element data must be captured **when the user right-clicks**, not at su
 
 ### 4.2 Element details
 
-Tag name, visible text (whitespace collapsed, 200 characters maximum), selected attributes, and position and size.
+Tag name, visible text (whitespace collapsed, 200 characters maximum), selected attributes, and position and size. `text` is `null` when it is withheld (private, a form value, or turned off with `captureText`), and `""` when the element has no text.
 
 ### 4.3 Form values
 
@@ -89,9 +89,9 @@ Form values often explain a bug, but can also be confidential. The host decides 
 | ID | Requirement |
 |---|---|
 | V1 | `capture.formValues` must accept `"off"` (default **[default]**), `"marked"`, `"all"`, or a function `(control) => boolean`. |
-| V2 | `"marked"` captures only controls on or inside `[data-wrongclick-capture]`. `"all"` captures every control in scope except those V5 excludes. |
+| V2 | `"marked"` captures only controls on or inside `[data-wrongclick-capture]`. `"all"` captures every control in scope except those V5 excludes. The mark does not carry into frames: a frame's controls must be marked in the frame itself. Controls inside a shadow root are captured only when the selected element is in that same root. |
 | V3 | `capture.formValuesScope` must accept `"element"` (default) or `"form"`. `"element"` covers the selected element and any controls inside it. `"form"` also covers the rest of its owning form, so selecting a Save button can report the whole form. |
-| V4 | Must support inputs, textareas, selects (including multiple), checkboxes, radio buttons and editable regions. Report current state, not initial attributes. |
+| V4 | Must support inputs, textareas, selects (including multiple), checkboxes, radio buttons and editable regions. Report current state, not initial attributes. Submit, reset, button and image inputs are not form values, because their value is a caption. |
 | V5 | Must **never** capture, whatever the setting: password, hidden and file inputs; controls whose `autocomplete` marks a password, one-time code or payment card detail; anything inside `[data-wrongclick-private]`. |
 | V6 | Limits: 50 controls and 500 characters per value, configurable. Cut values are flagged `truncated`. **[default]** |
 | V7 | When values were captured, the form must let the user see them and leave them out before sending. |
@@ -102,7 +102,7 @@ Form values often explain a bug, but can also be confidential. The host decides 
 |---|---|
 | P1 | Form values and the text of editable regions may appear only in `element.formValues`, under the rules in 4.3. They must not leak through element text or attributes (such as `value`), also when a parent element is selected. Element text therefore excludes the options of selects and datalists, and everything in a document with `designMode` on. For elements inside an editable region, `href`, `title` and `alt` are omitted too. |
 | P2 | Attributes use an allowlist: `id`, `class`, `name`, `type`, `role`, `title`, `alt`, `href`, `aria-label` and the configured test attributes. The host can change it, but `value` is always excluded. |
-| P3 | Text and attributes other than `id` and `class` must be omitted for anything inside `[data-wrongclick-private]`, also when a parent element is selected. It overrides `[data-wrongclick-capture]`. |
+| P3 | Text and attributes other than `id` and `class` must be omitted for anything inside `[data-wrongclick-private]`, also when a parent element is selected. It overrides `[data-wrongclick-capture]`. It also applies to same-origin frames inside the private area, whose `frame.title` is then `null`. |
 | P4 | `captureText: false` must turn off element text capture entirely, including the `label` of captured form values. |
 | P5 | `beforeSend` must be able to redact any part of the payload, including URLs. |
 | P6 | The module must make no network request except the report itself. |
