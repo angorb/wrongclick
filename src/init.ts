@@ -8,7 +8,7 @@ import {
   resolveConfig,
 } from "./config";
 import { rememberFocus } from "./focus";
-import { createConnections } from "./frames/connections";
+import { createConnections, type OpenReply } from "./frames/connections";
 import { findDisplay } from "./frames/display";
 import {
   type Point,
@@ -105,12 +105,13 @@ export function init(options: InitOptions): WrongclickInstance {
     receiver: Window,
     frame: Element,
     message: OpenMessage,
-    onClose: () => void,
+    reply: OpenReply,
   ): void {
     const { point, rect } = message;
     const target = targetFromFrame(frame, message.target, root);
     const getRect = () => rect && positionFromFrame(frame, rect);
-    open(receiver, pointFromFrame(frame, point), target, getRect, onClose);
+    open(receiver, pointFromFrame(frame, point), target, getRect, () => reply("closed"));
+    reply("opened");
   }
 
   function positionFromFrame(frame: Element, rect: Rect): Rect | null {
@@ -155,7 +156,7 @@ export function init(options: InitOptions): WrongclickInstance {
   const connections = createConnections({
     allowedOrigins: config.frames.allowedOrigins,
     findFrame: (doc, source) => tracker.findFrame(doc, source),
-    trigger: config.trigger,
+    getTrigger: () => config.trigger,
     // Without a window to show the menu, let the frame keep its native one (F7).
     canAnswer: (receiver) => isEnabled && findDisplay(receiver, root) !== null,
     isPicking: () => picker.isRunning(),

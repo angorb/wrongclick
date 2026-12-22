@@ -39,7 +39,11 @@ export function captureForParent(
 }
 
 /** The parent's side: adds the way from the `root` window to the frame that sent the target. */
-export function targetFromFrame(frame: Element, target: FrameTarget, root: Window): CapturedTarget {
+export function targetFromFrame(
+  frame: Element,
+  target: FrameTarget,
+  root: Window,
+): { element: ElementDetails; frame: FrameDetails } {
   const { pageUrl, path, url, title } = target.frame;
   const inPrivateArea = isPrivate(frame);
   return {
@@ -51,6 +55,13 @@ export function targetFromFrame(frame: Element, target: FrameTarget, root: Windo
       crossOrigin: (frame as HTMLIFrameElement).contentDocument === null,
     },
   };
+}
+
+/** The same for a connected frame in between: the result goes on to its own parent (F13). */
+export function relayTarget(frame: Element, target: FrameTarget, root: Window): FrameTarget {
+  const { element, frame: details } = targetFromFrame(frame, target, root);
+  const { path, url, title } = details;
+  return { element, frame: { pageUrl: root.location.href, path, url, title } };
 }
 
 /** The frame can't see that its iframe is in a private area, so the parent applies P3. */

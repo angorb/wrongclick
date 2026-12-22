@@ -17,6 +17,11 @@ test.each([
     "shouldTrigger",
   ],
   [
+    "a wildcard child origin",
+    { parentOrigin: "https://a.test", allowedOrigins: ["*"] },
+    "allowedOrigins",
+  ],
+  [
     "settings that belong in the parent",
     { parentOrigin: "https://a.test", endpoint: "/" },
     "endpoint",
