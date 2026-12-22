@@ -24,7 +24,8 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - `src/config.ts`: all `init()` options, their defaults and checks. `src/options.ts` has the shared checking code.
 - `src/connect-frame.ts`: the entry point for cross-origin frames.
 - `src/trigger.ts`: whether a right-click is ours, and how we take it over.
-- `src/frames/tracker.ts`: finds every same-origin frame. `geometry.ts` converts coordinates and picks the window that shows the UI. `messages.ts` is the `postMessage` protocol.
+- `src/frames/`: `tracker.ts` finds every same-origin frame. `geometry.ts` converts coordinates. `display.ts` picks the window that shows the UI. `ownership.ts` lets a frame with its own instance handle itself. `messages.ts` is the `postMessage` protocol and its validation.
+- `src/focus.ts`: remembers the focused field, also inside frames, and gives it back.
 - `src/capture/`: everything read from the page. No UI, and nothing here sends anything. `privacy.ts` holds all privacy rules, and `text.ts` is the only code that collects text. `target.ts` and `page.ts` are the entry points.
 - `src/report/`: builds the payload and turns it into JSON. `src/payload-types.ts` has the payload types.
 - `src/safe-dom.ts`: `read(element, "property")`. Use it for every property of a host element.
@@ -37,6 +38,9 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - **Trigger listeners sit on `window` in the capture phase**, so they run before the page's own handlers.
 - **`trackFrames` calls `attach` repeatedly for the same window.** Only add listeners that are the same function every time.
 - **`document.open()` removes listeners but not observers**, hence the `MutationObserver` in the tracker.
+- **A frame's `document.domain` can change at any time**, so touching anything in a frame can throw. Event handlers that run in frames need a `try`.
+- **`postMessage` from code of the top page has the top page as `event.source`**, even when a listener in a frame in between sends it.
+- **Compare `view.document === doc` to see if a page is still there.** Firefox keeps `defaultView` on old documents.
 - **Create stylesheets with the constructor of the window that shows them.** They don't work across documents.
 - **Every listener gets the instance's `AbortSignal`**, so `destroy()` removes them all.
 - **Set styles through `element.style.x`**, never a `style` attribute or `<style>` tag (CSP).
@@ -60,6 +64,6 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 
 ## Status
 
-Milestones 1 (scaffold and risk spike), 2 (capture core) and 3 (full flow in the top page) are done.
+Milestones 1 to 4 are done: scaffold, capture core, the full report flow, and iframes (F1 to F12, L1, L7, L8).
 
-Placeholder until milestone 4: a right-click in a connected cross-origin frame reports the iframe element itself, not the element inside it.
+Milestone 5 adds the remaining options: trigger modes, `shouldTrigger`, authentication, hooks, labels, theming and the instance methods. `init()` rejects those options as unknown until then.
