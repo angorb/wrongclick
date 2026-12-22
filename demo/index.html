@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width" />
+    <title>Wrongclick demo</title>
+    <link rel="stylesheet" href="/demo/demo.css" />
+    <script src="/dist/wrongclick.min.js"></script>
+    <script src="/demo/demo.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <h1>Order 1042</h1>
+      <p class="hint">
+        Hold <kbd>Alt</kbd> (<kbd>Option</kbd> on a Mac) and right-click anything on this page.
+      </p>
+
+      <form>
+        <label>Quantity <input name="quantity" type="number" value="2" /></label>
+        <label>
+          Shipping
+          <select name="shipping">
+            <option>Standard</option>
+            <option>Express</option>
+          </select>
+        </label>
+        <label>Notes <textarea name="notes" rows="2"></textarea></label>
+        <label>Password <input name="password" type="password" value="never-sent" /></label>
+        <label data-wrongclick-private>Salary code <input name="salary" value="never-sent" /></label>
+        <button type="button">Save order</button>
+      </form>
+      <p>Total: <strong data-testid="order-total">$240.00</strong></p>
+    </main>
+
+    <aside>
+      <h2>Mock endpoint</h2>
+      <label>
+        The endpoint
+        <select id="endpoint">
+          <option value="/api/feedback">accepts reports</option>
+          <option value="/api/error">answers with error 500</option>
+          <option value="/api/redirect">redirects to a login page</option>
+          <option value="/api/slow">never answers (3 second timeout)</option>
+        </select>
+      </label>
+      <h2>Received reports</h2>
+      <p id="empty">Nothing yet.</p>
+      <div id="reports"></div>
+    </aside>
+  </body>
+</html>
