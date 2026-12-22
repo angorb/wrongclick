@@ -51,6 +51,7 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - **Each page only trusts its direct children and its own parent.** A message from deeper down is checked, converted and made private (P3) again at every step.
 - **A frame that said hello is remembered even when it gets no answer**, so it can be connected later.
 - **The open menu has the focus itself, not its first item**, and it flips to the other side of the pointer at an edge. Otherwise an item looks selected, or a second click chooses one.
+- **We move the focus on Tab ourselves.** Safari on a Mac skips buttons and checkboxes by default. The WebKit test build does not, so `keyboard.spec.ts` imitates it.
 - **Disabled controls get pointer events but no click**, so the picker also accepts `pointerup`.
 - **Don't cancel `pointerdown` in the picker.** Some browsers then never send the click it waits for.
 - **Custom properties are set on `dialog` and `.overlay`, not `:host`.** A page rule such as `* { --text: red }` would win there.
@@ -76,7 +77,7 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - Every bug fix gets a test that failed before the fix.
 - Never weaken, skip or delete a test to get a pass. If a browser can't do something, report it.
 - No abstractions with a single use, and no features outside the requirements.
-- Small local commits. Don't push or publish. `"private": true` stays until Nick says otherwise.
+- Small local commits. Don't push or publish. Nick does that.
 
 ## Status
 

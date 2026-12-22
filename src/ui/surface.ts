@@ -129,7 +129,7 @@ export function openSurface(
   for (const type of PRIVATE_EVENTS) {
     host.addEventListener(type, (event) => event.stopPropagation());
   }
-  shieldFromFocusTraps(view, host, signal);
+  takeOverFocus(view, host, panel, signal);
 
   // The panel changes size with its content, and the dialog with the window.
   const resizeObserver = new view.ResizeObserver(placePanel);
@@ -146,13 +146,37 @@ export function openSurface(
  * Focus traps listen on the document for focus changes and Tab. The inert page already stops
  * them from moving the focus, but they could still cancel Tab. Listening on the window in the
  * capture phase lets us stop these events before a trap sees them.
+ *
+ * We also move the focus on Tab ourselves, because Safari skips buttons and checkboxes unless
+ * the user changed a setting.
  */
-function shieldFromFocusTraps(view: Window, host: Element, signal: AbortSignal): void {
+function takeOverFocus(view: Window, host: Element, panel: HTMLElement, signal: AbortSignal): void {
   const shield = (event: Event) => {
-    if (event.type === "keydown" && (event as KeyboardEvent).key !== "Tab") return;
-    if (event.composedPath().includes(host)) event.stopImmediatePropagation();
+    const { type, key, ctrlKey, metaKey, shiftKey, isComposing } = event as KeyboardEvent;
+    if (type === "keydown" && key !== "Tab") return;
+    if (!event.composedPath().includes(host)) return;
+    event.stopImmediatePropagation();
+    if (type !== "keydown" || ctrlKey || metaKey || isComposing) return;
+    event.preventDefault();
+    moveFocus(panel, shiftKey);
   };
   for (const type of ["focus", "focusin", "blur", "focusout", "keydown"]) {
     view.addEventListener(type, shield, { capture: true, signal });
+  }
+}
+
+/** Focuses the next control in the panel, or the previous one. Starts over at the end. */
+function moveFocus(panel: HTMLElement, backwards: boolean): void {
+  const root = panel.getRootNode() as ShadowRoot;
+  const controls = [
+    ...panel.querySelectorAll<HTMLElement>("button, input, textarea, select, summary"),
+  ].filter((control) => !control.matches(":disabled") && control.getClientRects().length > 0);
+  if (backwards) controls.reverse();
+
+  // Nothing in the list has the focus when the menu just opened. Then this gives the first one.
+  const next = controls.indexOf(root.activeElement as HTMLElement) + 1;
+  for (const control of [...controls.slice(next), ...controls.slice(0, next)]) {
+    control.focus();
+    if (root.activeElement === control) return;
   }
 }
