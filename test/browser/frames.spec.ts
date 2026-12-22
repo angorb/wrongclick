@@ -1,6 +1,7 @@
 import type { Frame, Page } from "@playwright/test";
 import {
   altRightClick,
+  altRightClickOn,
   centerOf,
   chooseTypeAndWrite,
   expect,
@@ -16,11 +17,6 @@ const CONNECTED = "http://widgets.test/test/fixtures/child-connected.html";
 
 function withOptions(address: string, options: object): string {
   return `${address}?options=${encodeURIComponent(JSON.stringify(options))}`;
-}
-
-async function altRightClickOn(page: Page, owner: Page | Frame, selector: string): Promise<void> {
-  const { x, y } = await centerOf(owner, selector);
-  await altRightClick(page, x, y);
 }
 
 /** Adds an iframe to the page, or to a parent inside it, and waits until it has loaded. */

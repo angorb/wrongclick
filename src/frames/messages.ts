@@ -1,19 +1,31 @@
+import type { TriggerOptions } from "../config";
 import type { ElementDetails, FormValue, FrameDetails } from "../payload-types";
 import type { Point, Rect } from "./geometry";
 
 /**
- * Messages between init() and connectFrame():
+ * Messages between init() and connectFrame().
  *
- *   frame  -> parent  hello   the frame is ready
- *   parent -> frame   ready   the parent will handle right-clicks from now on
- *   frame  -> parent  open    the user right-clicked an element
- *   parent -> frame   opened  the menu is open
- *   parent -> frame   closed  the menu or form is gone, so the focus can go back
- *   parent -> frame   bye     the parent stopped handling right-clicks
+ * From the frame to the parent:
+ *   hello   the frame is ready
+ *   open    the user right-clicked or picked an element
+ *   hover   picker mode: what is under the pointer
+ *   cancel  picker mode: the user pressed Esc
  *
- * The parent never sends the frame any settings (F5).
+ * From the parent to the frame:
+ *   ready   the parent will handle this kind of right-click from now on
+ *   opened  the menu is open
+ *   closed  the menu or form is gone, so the focus can go back
+ *   pick    picker mode starts
+ *   unpick  picker mode ends
+ *   bye     the parent stopped handling right-clicks
+ *
+ * The endpoint, headers and context are never part of a message (F5).
  */
-export type FrameMessage = OpenMessage | { type: "hello" | "ready" | "opened" | "closed" | "bye" };
+export type FrameMessage =
+  | OpenMessage
+  | { type: "ready"; trigger: Required<TriggerOptions> }
+  | { type: "hover"; rect: Rect | null }
+  | { type: "hello" | "cancel" | "opened" | "closed" | "pick" | "unpick" | "bye" };
 
 export interface OpenMessage {
   type: "open";
@@ -56,21 +68,35 @@ export function parseMessage(data: unknown): FrameMessage | null {
   }
 }
 
-function readMessage({ type, point, rect, target }: Fields): FrameMessage | null {
+function readMessage({ type, trigger, point, rect, target }: Fields): FrameMessage | null {
   switch (type) {
     case "hello":
-    case "ready":
+    case "cancel":
     case "opened":
     case "closed":
+    case "pick":
+    case "unpick":
     case "bye":
       return { type };
+    case "ready": {
+      const { mode, modifier } = object(trigger);
+      return {
+        type,
+        trigger: {
+          mode: oneOf(mode, ["modifier", "always", "picker"]),
+          modifier: oneOf(modifier, ["alt", "ctrl", "shift"]),
+        },
+      };
+    }
+    case "hover":
+      return { type, rect: readRectOrNull(rect) };
     case "open": {
       const { x, y } = object(point);
       const { element, frame } = object(target);
       return {
         type,
         point: { x: number(x), y: number(y) },
-        rect: rect === null ? null : readRect(rect),
+        rect: readRectOrNull(rect),
         target: { element: readElement(object(element)), frame: readFrame(object(frame)) },
       };
     }
@@ -133,6 +159,10 @@ function readRect(value: unknown): Rect {
   return { x: number(x), y: number(y), width: number(width), height: number(height) };
 }
 
+function readRectOrNull(value: unknown): Rect | null {
+  return value === null ? null : readRect(value);
+}
+
 function readShadowPath(value: unknown): string[] | null {
   return value === null ? null : list(value).map(string);
 }
@@ -158,6 +188,11 @@ function string(value: unknown): string {
 
 function stringOrNull(value: unknown): string | null {
   return value === null ? null : string(value);
+}
+
+function oneOf<T extends string>(value: unknown, allowed: T[]): T {
+  if (allowed.includes(value as T)) return value as T;
+  throw new TypeError("Expected a known word");
 }
 
 function number(value: unknown): number {

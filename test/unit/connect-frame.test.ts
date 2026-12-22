@@ -12,6 +12,11 @@ test.each([
     "capture.formValues",
   ],
   [
+    "a wrong shouldTrigger",
+    { parentOrigin: "https://a.test", shouldTrigger: true },
+    "shouldTrigger",
+  ],
+  [
     "settings that belong in the parent",
     { parentOrigin: "https://a.test", endpoint: "/" },
     "endpoint",

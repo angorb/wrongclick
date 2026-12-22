@@ -1,11 +1,14 @@
 import { type CaptureOptions, resolveCapture } from "./capture/options";
 import { captureForParent } from "./capture/target";
+import type { ShouldTrigger, TriggerOptions } from "./config";
 import { rememberFocus } from "./focus";
-import { pointInWindow, rectInWindow, visiblePart } from "./frames/geometry";
+import { type Point, pointInWindow, type Rect, rectInWindow, visiblePart } from "./frames/geometry";
 import { type FrameMessage, parseMessage, post } from "./frames/messages";
-import { claimDocument, isOwnedByInner, releaseDocument } from "./frames/ownership";
+import { claimForParent, isOwnedByInner, releaseDocument } from "./frames/ownership";
 import { trackFrames } from "./frames/tracker";
-import { isExactOrigin, type Rule, resolveOptions } from "./options";
+import { guarded } from "./log";
+import { isExactOrigin, isFunction, isObject, type Rule, resolveOptions } from "./options";
+import { createPicker } from "./picker";
 import { rectOf, windowOf } from "./safe-dom";
 import { createTrigger } from "./trigger";
 
@@ -14,6 +17,8 @@ export interface ConnectFrameOptions {
   parentOrigin: string;
   /** What may be captured in this frame. The parent's own settings don't apply here. */
   capture?: CaptureOptions;
+  /** Return false to leave a right-click in this frame alone. */
+  shouldTrigger?: ShouldTrigger;
 }
 
 export interface FrameConnection {
@@ -30,74 +35,117 @@ const ORIGIN_HELP =
 
 const RULES: Record<keyof ConnectFrameOptions, Rule> = {
   parentOrigin: [isExactOrigin, ORIGIN_HELP],
-  capture: [(value) => typeof value === "object", "an object"],
+  capture: [isObject, "an object"],
+  shouldTrigger: [isFunction, "a function"],
 };
 
 /** Connects a cross-origin frame to the page that called init(). */
 export function connectFrame(options: ConnectFrameOptions): FrameConnection {
-  const defaults: Required<ConnectFrameOptions> = { parentOrigin: "", capture: {} };
+  const defaults: ConnectFrameOptions = { parentOrigin: "" };
   const resolved = resolveOptions("", options ?? {}, defaults, RULES);
-  const { parentOrigin } = resolved;
+  const { parentOrigin, shouldTrigger } = resolved;
   if (!parentOrigin) throw new Error(`[wrongclick] parentOrigin must be ${ORIGIN_HELP}.`);
   const capture = resolveCapture(resolved.capture);
 
   const root = window;
   const controller = new AbortController();
   const { signal } = controller;
-  let connected = false;
+  /** How the parent wants to be triggered, or null while there is no connection. */
+  let trigger: Required<TriggerOptions> | null = null;
   let lastHello = Number.NEGATIVE_INFINITY;
-  let replyTimer: number | undefined;
+  let replyTimer: ReturnType<typeof setTimeout> | undefined;
   let restoreFocus: (() => void) | undefined;
 
   function send(message: FrameMessage): void {
     post(root.parent, parentOrigin, message);
   }
 
-  function setConnected(value: boolean): void {
-    connected = value;
+  function connect(newTrigger: Required<TriggerOptions>): void {
+    // A page with its own init() handles its own right-clicks (F8).
+    if (trigger || claimForParent(root.document, destroy)) trigger = newTrigger;
+  }
+
+  function disconnect(): void {
     clearTimeout(replyTimer);
-    // An unconnected frame of the same origin is still handled by the parent directly.
-    if (value) claimDocument(root.document);
-    else releaseDocument(root.document);
+    picker.stop();
+    // From here on, a parent of the same origin handles this frame directly.
+    if (trigger) releaseDocument(root.document);
+    trigger = null;
   }
 
   /** The parent may call init() after this frame loads, so ask again when the pointer comes. */
   function askAgain(): void {
-    if (connected || performance.now() - lastHello < HELLO_INTERVAL_MS) return;
+    if (trigger || performance.now() - lastHello < HELLO_INTERVAL_MS) return;
     lastHello = performance.now();
     send({ type: "hello" });
   }
 
-  function onMessage(event: MessageEvent): void {
+  const onMessage = guarded((event: MessageEvent) => {
     if (event.origin !== parentOrigin || !isAncestor(event.source, root)) return;
     const message = parseMessage(event.data);
-    if (message?.type === "ready") setConnected(true);
-    if (message?.type === "bye") setConnected(false);
-    if (message?.type === "opened") clearTimeout(replyTimer);
-    if (message?.type === "closed") restoreFocus?.();
+    switch (message?.type) {
+      case "ready":
+        connect(message.trigger);
+        break;
+      case "bye":
+        disconnect();
+        break;
+      case "opened":
+        clearTimeout(replyTimer);
+        break;
+      case "closed":
+        restoreFocus?.();
+        break;
+      case "pick":
+        if (trigger) picker.start();
+        break;
+      case "unpick":
+        picker.stop();
+        break;
+    }
+  });
+
+  /** Where the element is in this page, as far as it is visible. */
+  function visibleRectOf(element: Element): Rect | null {
+    const rect = rectOf(element);
+    const rectInPage = rect && rectInWindow(windowOf(element), root, rect);
+    return rectInPage && visiblePart(root, rectInPage);
   }
 
-  function onTrigger(event: MouseEvent, element: Element): void {
+  function openInParent(element: Element, point: Point): void {
     restoreFocus = rememberFocus(root);
-    const view = windowOf(element);
-    const rect = rectOf(element);
-    const rectInPage = rect && rectInWindow(view, root, rect);
     send({
       type: "open",
-      point: pointInWindow(view, root, { x: event.clientX, y: event.clientY }),
-      rect: rectInPage && visiblePart(root, rectInPage),
+      point: pointInWindow(windowOf(element), root, point),
+      rect: visibleRectOf(element),
       target: captureForParent(element, root, capture),
     });
     clearTimeout(replyTimer);
-    replyTimer = root.setTimeout(() => setConnected(false), REPLY_TIMEOUT_MS);
+    replyTimer = setTimeout(disconnect, REPLY_TIMEOUT_MS);
   }
 
   // Without a parent there is nothing to replace the native menu, so leave it alone (F7).
-  const listenForTrigger = createTrigger(
-    (view) => connected && !isOwnedByInner(view, root),
-    onTrigger,
+  const isOurs = (view: Window) => trigger !== null && !isOwnedByInner(view, root);
+
+  const listenForTrigger = createTrigger({
+    isActive: isOurs,
+    getOptions: () => trigger as Required<TriggerOptions>,
+    shouldTrigger,
+    onTrigger: (event, element) => openInParent(element, { x: event.clientX, y: event.clientY }),
     signal,
-  );
+  });
+
+  const picker = createPicker({
+    isActive: isOurs,
+    canEnter: (frame) => {
+      const inner = (frame as HTMLIFrameElement).contentDocument?.defaultView;
+      return Boolean(inner) && isOurs(inner as Window);
+    },
+    onHover: (element) => send({ type: "hover", rect: visibleRectOf(element) }),
+    onPick: openInParent,
+    onCancel: () => send({ type: "cancel" }),
+    signal,
+  });
 
   // Opened on its own instead of in a frame: there is no parent to connect to.
   if (root.parent !== root) {
@@ -107,6 +155,7 @@ export function connectFrame(options: ConnectFrameOptions): FrameConnection {
       includeFrames: true,
       attach: (view) => {
         listenForTrigger(view);
+        picker.attach(view);
         view.addEventListener("pointerover", askAgain, { capture: true, signal });
       },
       signal,
@@ -114,12 +163,11 @@ export function connectFrame(options: ConnectFrameOptions): FrameConnection {
     send({ type: "hello" });
   }
 
-  return {
-    destroy() {
-      controller.abort();
-      setConnected(false);
-    },
-  };
+  function destroy(): void {
+    disconnect();
+    controller.abort();
+  }
+  return { destroy };
 }
 
 /**

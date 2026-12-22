@@ -1,9 +1,8 @@
+import type { Config } from "../config";
 import type { Point } from "../frames/geometry";
 import { create } from "./dom";
-import { labels } from "./labels";
-import { styles } from "./styles";
-
-export const UI_TAG = "wrongclick-ui";
+import type { Labels } from "./labels";
+import { createShadow } from "./shadow";
 
 /** Events that must not reach the host's own handlers from inside our UI (I4). */
 const PRIVATE_EVENTS = [
@@ -30,6 +29,7 @@ const PRIVATE_EVENTS = [
 
 export interface Surface {
   doc: Document;
+  labels: Labels;
   /** Covers the whole viewport. Holds the panel and the highlight. */
   dialog: HTMLDialogElement;
   /** The visible box, placed near the click. */
@@ -51,25 +51,24 @@ export interface Surface {
  * Everything sits in one modal <dialog>. That puts it above any modal the host has open and
  * makes the rest of the page inert, so a host focus trap can't take the focus back (I3).
  */
-export function openSurface(doc: Document, point: Point): Surface {
+export function openSurface(
+  doc: Document,
+  point: Point,
+  { labels, theme }: Pick<Config, "labels" | "theme">,
+): Surface {
   const view = doc.defaultView as Window & typeof globalThis;
   const controller = new AbortController();
   const { signal } = controller;
 
-  const host = doc.createElement(UI_TAG);
-  const shadow = host.attachShadow({ mode: "open" });
-  // A constructed stylesheet only works in the document whose window created it.
-  const sheet = new view.CSSStyleSheet();
-  sheet.replaceSync(styles);
-  shadow.adoptedStyleSheets = [sheet];
-
+  const { host, root } = createShadow(doc, theme);
   // tabindex keeps the focus in the panel after a click on its text, so Esc still reaches us.
-  const panel = create(doc, "div", { class: "panel", tabindex: "-1" });
+  const panel = create(doc, "div", { class: "panel", part: "panel", tabindex: "-1" });
   const dialog = create(doc, "dialog", { "aria-label": labels.dialog }, [panel]);
-  shadow.append(dialog);
+  root.append(dialog);
 
   const surface: Surface = {
     doc,
+    labels,
     dialog,
     panel,
     signal,

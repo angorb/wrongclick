@@ -1,5 +1,6 @@
 import { test as base, expect, type Frame, type Page } from "@playwright/test";
-import type { WrongclickPayload } from "../../src/index";
+import type * as WrongclickModule from "../../src/index";
+import type { InitOptions, WrongclickPayload } from "../../src/index";
 
 /** What test/fixtures/record.js collects about the events that reach the host page. */
 interface SeenEvents {
@@ -9,15 +10,24 @@ interface SeenEvents {
 }
 
 declare global {
+  /** The global of the script-tag build. */
+  var Wrongclick: typeof WrongclickModule;
   interface Window {
     reportCspViolation(text: string): void;
     seen: SeenEvents;
-    wrongclick: { destroy(): void };
+    wrongclick: WrongclickModule.WrongclickInstance;
     connection: { destroy(): void };
   }
 }
 
-export const test = base.extend<{ cspViolations: string[] }>({
+export const test = base.extend<{ cspViolations: string[]; pageErrors: string[] }>({
+  // Collects errors that reached the host page. Only runs in tests that ask for it.
+  pageErrors: async ({ page }, use) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    await use(errors);
+  },
+
   // Collects Content Security Policy violations from the page and all of its frames.
   cspViolations: [
     async ({ page }, use) => {
@@ -40,6 +50,36 @@ export { expect };
 
 export function fixture(name: string): string {
   return `/test/fixtures/${name}`;
+}
+
+/** Opens a fixture page, with extra init() options if needed. */
+export async function openFixture(
+  page: Page,
+  name: string,
+  options: Partial<InitOptions> = {},
+): Promise<void> {
+  const query = encodeURIComponent(JSON.stringify(options));
+  await page.goto(`${fixture(name)}?options=${query}`);
+}
+
+export async function altRightClickOn(
+  page: Page,
+  owner: Page | Frame,
+  selector: string,
+): Promise<void> {
+  const { x, y } = await centerOf(owner, selector);
+  await altRightClick(page, x, y);
+}
+
+/** A right-click without any key. */
+export async function rightClickOn(
+  page: Page,
+  owner: Page | Frame,
+  selector: string,
+): Promise<void> {
+  const { x, y } = await centerOf(owner, selector);
+  await page.mouse.move(x, y);
+  await page.mouse.click(x, y, { button: "right" });
 }
 
 export function seenBy(owner: Page | Frame): Promise<SeenEvents> {

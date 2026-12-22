@@ -1,20 +1,22 @@
 import type { ReportType } from "../config";
 import { create, createButton } from "./dom";
-import { labels } from "./labels";
 import type { Surface } from "./surface";
 
 const KEYS = ["ArrowDown", "ArrowUp", "Home", "End"];
 
 /** Shows the report types in the panel (U1). */
 export function showMenu(
-  { doc, show }: Surface,
+  { doc, labels, show }: Surface,
   types: ReportType[],
   onChoose: (type: ReportType) => void,
 ): void {
   const items = types.map((type) =>
-    createButton(doc, type.label, () => onChoose(type), { role: "menuitem" }),
+    createButton(doc, type.label, () => onChoose(type), {
+      role: "menuitem",
+      part: "menuitem",
+    }),
   );
-  const menu = create(doc, "div", { role: "menu", "aria-label": labels.menu }, items);
+  const menu = create(doc, "div", { role: "menu", part: "menu", "aria-label": labels.menu }, items);
 
   menu.addEventListener("keydown", (event) => {
     if (!KEYS.includes(event.key)) return;

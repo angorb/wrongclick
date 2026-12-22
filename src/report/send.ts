@@ -1,8 +1,10 @@
+import type { Config } from "../config";
 import type { WrongclickPayload } from "../payload-types";
 import { serialize } from "./serialize";
 
 export type FailureReason = "network" | "redirect" | "status" | "timeout";
 
+/** Passed to `onError` when the endpoint could not be reached or did not accept the report. */
 export class SendError extends Error {
   constructor(
     readonly reason: FailureReason,
@@ -15,39 +17,29 @@ export class SendError extends Error {
   }
 }
 
-/** Sends the report once. Resolves on any 2xx answer (N6) and rejects with a SendError. */
-export async function sendReport(
+/** Posts the report. Resolves on any 2xx answer (N6) and rejects with a SendError. */
+export async function postReport(
   payload: WrongclickPayload,
-  endpoint: string,
-  timeoutMs: number,
+  { endpoint, headers, credentials }: Config,
   signal: AbortSignal,
 ): Promise<void> {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal.addEventListener("abort", abort);
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    abort();
-  }, timeoutMs);
+  const requestHeaders = new Headers(typeof headers === "function" ? await headers() : headers);
+  requestHeaders.set("Content-Type", "application/json");
+  signal.throwIfAborted();
 
   let response: Response;
   try {
     response = await fetch(endpoint, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: requestHeaders,
       body: serialize(payload),
-      credentials: "same-origin",
+      credentials,
       // An expired session often redirects to a login page that answers 200 (N7).
       redirect: "manual",
-      signal: controller.signal,
+      signal,
     });
   } catch (error) {
-    if (timedOut) throw new SendError("timeout", `No answer within ${timeoutMs} ms`);
     throw new SendError("network", String(error));
-  } finally {
-    clearTimeout(timer);
-    signal.removeEventListener("abort", abort);
   }
 
   if (response.type === "opaqueredirect") {

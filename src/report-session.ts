@@ -1,9 +1,10 @@
 import type { CapturedPage } from "./capture/page";
 import type { CapturedTarget } from "./capture/target";
-import type { Config, ReportType } from "./config";
+import type { Config, ContextOption, ReportType } from "./config";
 import type { Point, Rect } from "./frames/geometry";
+import { callHost } from "./log";
+import { attemptReport } from "./report/attempt";
 import { buildPayload, createReportId } from "./report/payload";
-import { sendReport } from "./report/send";
 import { read } from "./safe-dom";
 import { type FormAnswers, type ReportForm, showForm } from "./ui/form";
 import { showHighlight } from "./ui/highlight";
@@ -20,6 +21,8 @@ export interface SessionInput {
   target: CapturedTarget;
   /** Where the element is now, in the coordinates of `view`, or null when it isn't visible. */
   getRect: () => Rect | null;
+  /** Read on every attempt, because the host can change it with setContext(). */
+  getContext: () => ContextOption;
   onClose: () => void;
 }
 
@@ -46,8 +49,8 @@ export function startSession(config: Config, input: SessionInput): ReportSession
   showMenu(surface, config.types, (type) => openForm(type));
 
   function openHighlightedSurface(): Surface {
-    const opened = openSurface(input.view.document, input.point);
-    showHighlight(opened, input.getRect);
+    const opened = openSurface(input.view.document, input.point, config);
+    showHighlight(opened.dialog, input.getRect, opened.signal);
     opened.signal.addEventListener("abort", () => {
       if (!isRestoring) input.onClose();
     });
@@ -66,7 +69,13 @@ export function startSession(config: Config, input: SessionInput): ReportSession
     });
   }
 
-  function send(type: ReportType, answers: FormAnswers, signal: AbortSignal): Promise<void> {
+  /** Resolves with false when the host's beforeSend canceled the report. */
+  async function send(
+    type: ReportType,
+    answers: FormAnswers,
+    signal: AbortSignal,
+  ): Promise<boolean> {
+    // Built again for every attempt, so changes by beforeSend don't add up.
     const payload = buildPayload({
       ...answers,
       reportId,
@@ -78,7 +87,15 @@ export function startSession(config: Config, input: SessionInput): ReportSession
       target: input.target,
       context: {},
     });
-    return sendReport(payload, config.endpoint, config.timeoutMs, signal);
+    try {
+      const sent = await attemptReport(payload, config, input.getContext(), signal);
+      if (sent) callHost("onSuccess", () => config.onSuccess?.(sent));
+      return sent !== null;
+    } catch (error) {
+      // The user closed the form, which is not a failure.
+      if (!signal.aborted) callHost("onError", () => config.onError?.(error, payload));
+      throw error;
+    }
   }
 
   return {

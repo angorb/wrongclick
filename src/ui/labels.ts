@@ -1,5 +1,5 @@
-/** Every text in the UI. {name} marks a value that is filled in. */
-export const labels = {
+/** Every text in the UI, in English. {name} marks a value that is filled in (U9). */
+export const defaultLabels = {
   dialog: "Feedback",
   menu: "What would you like to send?",
   target: "About",
@@ -19,6 +19,8 @@ export const labels = {
   confirmDiscard: "Discard what you wrote?",
   discard: "Discard",
   keepWriting: "Keep writing",
+  notSent: "Your report was not sent.",
+  errorOther: "The report couldn't be sent. Try again.",
   errorNetwork: "Couldn't reach the server. Check your connection and try again.",
   errorTimeout: "The server took too long to answer. Try again.",
   errorRedirect:
@@ -26,7 +28,7 @@ export const labels = {
   errorStatus: "The server didn't accept the report (error {status}). Try again.",
 };
 
-export type Labels = typeof labels;
+export type Labels = Record<keyof typeof defaultLabels, string>;
 
 export function fill(text: string, values: Record<string, string | number>): string {
   return text.replace(/\{(\w+)\}/g, (match, name) => String(values[name] ?? match));

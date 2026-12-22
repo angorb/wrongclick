@@ -1,0 +1,19 @@
+/* A page whose global rules would break any UI that isn't isolated from them (I1). */
+* {
+  --text: red;
+  --background: red;
+  position: static !important;
+  float: left !important;
+  margin: 13px !important;
+  color: red !important;
+  font: italic 40px serif !important;
+  letter-spacing: 9px !important;
+  text-transform: uppercase !important;
+  background: yellow !important;
+}
+body > *,
+html > :not(head, body) {
+  transform: rotate(5deg) scale(0.5) !important;
+  opacity: 0.2 !important;
+  z-index: -1 !important;
+}

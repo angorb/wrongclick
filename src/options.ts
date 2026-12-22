@@ -49,3 +49,11 @@ export function isExactOrigin(value: unknown): boolean {
     return false;
   }
 }
+
+export function isObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+export function isFunction(value: unknown): boolean {
+  return typeof value === "function";
+}

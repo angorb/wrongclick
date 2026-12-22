@@ -2,7 +2,7 @@ import type { ReportType } from "../config";
 import type { ElementDetails, FormValue } from "../payload-types";
 import { SendError } from "../report/send";
 import { create, createButton } from "./dom";
-import { fill, labels } from "./labels";
+import { fill, type Labels } from "./labels";
 import type { Surface } from "./surface";
 
 export interface FormAnswers {
@@ -16,8 +16,8 @@ export interface FormOptions {
   maxMessageLength: number;
   /** What the user had already entered in a form that this one replaces. */
   draft?: FormAnswers | undefined;
-  /** Sends one attempt. Rejects when it failed. */
-  onSubmit: (answers: FormAnswers) => Promise<void>;
+  /** Sends one attempt. False when the host canceled it. Rejects when it failed. */
+  onSubmit: (answers: FormAnswers) => Promise<boolean>;
 }
 
 export interface ReportForm {
@@ -29,16 +29,18 @@ export interface ReportForm {
 
 const MAX_TARGET_TEXT = 60;
 const CONFIRMATION_MS = 4000;
+const PRIMARY = { class: "primary", part: "button primary-button" };
 
 /** Replaces the menu in the panel with the form (U3). */
 export function showForm(surface: Surface, options: FormOptions): ReportForm {
-  const { doc, panel, signal } = surface;
+  const { doc, labels, panel, signal } = surface;
   const { type, element, maxMessageLength } = options;
   let isSending = false;
   let isSent = false;
 
   const message = create(doc, "textarea", {
     id: "message",
+    part: "message",
     rows: "5",
     maxlength: String(maxMessageLength),
     required: "",
@@ -46,35 +48,33 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
   });
   const counter = create(doc, "p", { id: "counter", class: "counter" });
   const includeValues = create(doc, "input", { type: "checkbox", id: "include", checked: "" });
-  const error = create(doc, "p", { id: "error", class: "error", role: "alert" });
-  const submit = createButton(doc, labels.submit, send, { class: "primary" });
+  const error = create(doc, "p", { id: "error", class: "error", part: "error", role: "alert" });
+  const submit = createButton(doc, labels.submit, send, PRIMARY);
   const actions = create(doc, "div", { class: "actions" }, [
     submit,
     createButton(doc, labels.cancel, dismiss),
   ]);
 
-  const keepWritingButton = createButton(doc, labels.keepWriting, keepWriting, {
-    class: "primary",
-  });
+  const keepWritingButton = createButton(doc, labels.keepWriting, keepWriting, PRIMARY);
   const confirmation = create(doc, "div", { class: "actions", hidden: "" }, [
     create(doc, "p", { id: "confirm" }, [labels.confirmDiscard]),
     keepWritingButton,
     createButton(doc, labels.discard, surface.close),
   ]);
 
-  const fields = create(doc, "div", { class: "form" }, [
-    create(doc, "h2", {}, [type.label]),
-    describeTarget(doc, element),
+  const fields = create(doc, "div", { class: "form", part: "form" }, [
+    create(doc, "h2", { part: "heading" }, [type.label]),
+    describeTarget(doc, labels, element),
     create(doc, "label", { for: "message" }, [labels.message]),
     message,
     counter,
-    ...describeFormValues(doc, element.formValues, includeValues),
+    ...describeFormValues(doc, labels, element.formValues, includeValues),
     error,
     actions,
     confirmation,
   ]);
   // Stays in place for the whole report, so screen readers announce every change.
-  const status = create(doc, "p", { class: "status", role: "status" });
+  const status = create(doc, "p", { class: "status", part: "status", role: "status" });
 
   function answers(): FormAnswers {
     return { message: message.value, includeFormValues: includeValues.checked };
@@ -126,8 +126,10 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     panel.focus();
     setSending(true);
     try {
-      await options.onSubmit(answers());
-      if (!signal.aborted) showSuccess();
+      const wasSent = await options.onSubmit(answers());
+      if (signal.aborted) return;
+      if (wasSent) showSuccess();
+      else showNotSent();
     } catch (failure) {
       if (!signal.aborted) showFailure(failure);
     }
@@ -137,7 +139,7 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     isSent = true;
     setSending(false);
     status.textContent = labels.success;
-    const close = createButton(doc, labels.close, surface.close, { class: "primary" });
+    const close = createButton(doc, labels.close, surface.close, PRIMARY);
     fields.replaceChildren(create(doc, "div", { class: "actions" }, [close]));
     panel.prepend(status);
     close.focus();
@@ -145,9 +147,15 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
     signal.addEventListener("abort", () => clearTimeout(timer));
   }
 
+  function showNotSent(): void {
+    setSending(false);
+    status.textContent = labels.notSent;
+    if (confirmation.hidden) submit.focus();
+  }
+
   function showFailure(failure: unknown): void {
     setSending(false);
-    error.textContent = failureText(failure);
+    error.textContent = failureText(labels, failure);
     submit.textContent = labels.retry;
     if (confirmation.hidden) submit.focus();
   }
@@ -171,7 +179,7 @@ export function showForm(surface: Surface, options: FormOptions): ReportForm {
   return { hasText, draft: () => (isSent ? null : answers()) };
 }
 
-function describeTarget(doc: Document, element: ElementDetails): HTMLElement {
+function describeTarget(doc: Document, labels: Labels, element: ElementDetails): HTMLElement {
   const text = element.text ?? "";
   const shortText =
     text.length > MAX_TARGET_TEXT ? `${text.slice(0, MAX_TARGET_TEXT)}\u2026` : text;
@@ -185,6 +193,7 @@ function describeTarget(doc: Document, element: ElementDetails): HTMLElement {
 /** Shows what was captured and lets the user leave it out (V7). */
 function describeFormValues(
   doc: Document,
+  labels: Labels,
   formValues: FormValue[] | null,
   includeValues: HTMLInputElement,
 ): HTMLElement[] {
@@ -194,7 +203,7 @@ function describeFormValues(
   for (const control of formValues) {
     list.append(
       create(doc, "dt", {}, [control.label || control.name || control.type]),
-      create(doc, "dd", {}, [describeValue(control)]),
+      create(doc, "dd", {}, [describeValue(labels, control)]),
     );
   }
   return [
@@ -206,14 +215,14 @@ function describeFormValues(
   ];
 }
 
-function describeValue({ value, checked, truncated }: FormValue): string {
+function describeValue(labels: Labels, { value, checked, truncated }: FormValue): string {
   const text = (Array.isArray(value) ? value.join(", ") : value) + (truncated ? "\u2026" : "");
   if (checked === undefined) return text;
   return `${text} (${checked ? labels.checked : labels.notChecked})`;
 }
 
-function failureText(failure: unknown): string {
-  if (!(failure instanceof SendError)) return labels.errorNetwork;
+function failureText(labels: Labels, failure: unknown): string {
+  if (!(failure instanceof SendError)) return labels.errorOther;
   const texts = {
     network: labels.errorNetwork,
     timeout: labels.errorTimeout,

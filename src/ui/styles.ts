@@ -1,7 +1,32 @@
-/** Styles for everything in the shadow root. Applied as a constructable stylesheet (I2). */
+/**
+ * Styles for everything in the shadow root. The host can set each --wrongclick-* property
+ * anywhere above our element, such as on :root (I5). There are no animations, so there is
+ * nothing to change for reduced motion.
+ */
 export const styles = `
 :host {
   all: initial !important;
+  color-scheme: light dark !important;
+}
+/* Not on :host, because a page rule such as "* { --text: red }" would win there. */
+dialog,
+.overlay {
+  --background: var(--wrongclick-background, light-dark(#ffffff, #1f2328));
+  --surface: var(--wrongclick-surface, light-dark(#f6f8fa, #2d333b));
+  --text: var(--wrongclick-text, light-dark(#1f2328, #f0f3f6));
+  --muted: var(--wrongclick-muted, light-dark(#59636e, #a9b4bf));
+  --border: var(--wrongclick-border, light-dark(#7d8590, #8b949e));
+  --accent: var(--wrongclick-accent, light-dark(#0b57d0, #a8c7fa));
+  --accent-text: var(--wrongclick-accent-text, light-dark(#ffffff, #062e6f));
+  --error: var(--wrongclick-error, light-dark(#b3261e, #ffb4ab));
+  --font: var(--wrongclick-font, system-ui, sans-serif);
+  --radius: var(--wrongclick-radius, 8px);
+}
+:host([data-theme="light"]) {
+  color-scheme: light !important;
+}
+:host([data-theme="dark"]) {
+  color-scheme: dark !important;
 }
 [hidden] {
   display: none !important;
@@ -21,17 +46,32 @@ dialog {
   border: 0;
   overflow: hidden;
   background: transparent;
-  color: #1f2328;
-  font: 14px/1.45 system-ui, sans-serif;
+  color: var(--text);
+  font: 14px/1.45 var(--font);
+}
+.shield {
+  opacity: 0;
 }
 dialog::backdrop {
   background: transparent;
 }
+.overlay {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: transparent;
+  pointer-events: none;
+}
 .highlight {
   position: absolute;
-  outline: 2px solid #0b57d0;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
-  background: rgb(11 87 208 / 12%);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
   pointer-events: none;
 }
 .panel {
@@ -39,9 +79,9 @@ dialog::backdrop {
   max-width: 100%;
   max-height: 100%;
   overflow: auto;
-  border: 1px solid #8c959f;
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--background);
   box-shadow: 0 8px 24px rgb(0 0 0 / 20%);
 }
 .panel:focus {
@@ -59,21 +99,21 @@ textarea {
 button {
   min-height: 32px;
   padding: 4px 14px;
-  border: 1px solid #8c959f;
-  border-radius: 6px;
-  background: #f6f8fa;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.75);
+  background: var(--surface);
   cursor: pointer;
 }
 button:hover {
-  background: #e7ebef;
+  background: color-mix(in srgb, var(--surface) 90%, var(--text));
 }
 button.primary {
-  border-color: #0b57d0;
-  background: #0b57d0;
-  color: #fff;
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--accent-text);
 }
 button.primary:hover {
-  background: #0842a0;
+  background: color-mix(in srgb, var(--accent) 85%, var(--text));
 }
 button:disabled {
   opacity: 0.6;
@@ -83,12 +123,12 @@ button:disabled {
   display: block;
   width: 100%;
   border: 0;
-  border-radius: 4px;
+  border-radius: calc(var(--radius) * 0.5);
   background: transparent;
   text-align: start;
 }
 :focus-visible {
-  outline: 2px solid #0b57d0;
+  outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 .form {
@@ -105,7 +145,7 @@ p {
 }
 .target {
   margin: 2px 0 12px;
-  color: #59636e;
+  color: var(--muted);
   overflow-wrap: anywhere;
 }
 code {
@@ -119,13 +159,13 @@ textarea {
   width: 100%;
   margin-top: 4px;
   padding: 6px 8px;
-  border: 1px solid #8c959f;
-  border-radius: 6px;
-  background: #fff;
+  border: 1px solid var(--border);
+  border-radius: calc(var(--radius) * 0.75);
+  background: var(--background);
   resize: vertical;
 }
 .counter {
-  color: #59636e;
+  color: var(--muted);
   font-size: 12px;
   text-align: end;
 }
@@ -147,20 +187,20 @@ summary {
 dl {
   margin: 4px 0;
   padding: 8px;
-  border-radius: 6px;
-  background: #f6f8fa;
+  border-radius: calc(var(--radius) * 0.75);
+  background: var(--surface);
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
 dt {
-  color: #59636e;
+  color: var(--muted);
   font-size: 12px;
 }
 dd {
   margin: 0 0 6px;
 }
 .error {
-  color: #b3261e;
+  color: var(--error);
 }
 .actions {
   display: flex;

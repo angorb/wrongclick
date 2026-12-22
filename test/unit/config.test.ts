@@ -6,7 +6,10 @@ test("section 7: has the documented defaults", () => {
   expect(config).toMatchObject({ timeoutMs: 15000, maxMessageLength: 5000 });
   expect(config.types.map((type) => type.id)).toEqual(["bug", "suggestion", "feature", "note"]);
   expect(config.capture.formValues).toBe("off");
-  expect(config.frames.allowedOrigins).toEqual([]);
+  expect(config.frames).toEqual({ sameOrigin: true, allowedOrigins: [] });
+  expect(config.trigger).toEqual({ mode: "modifier", modifier: "alt" });
+  expect(config).toMatchObject({ credentials: "same-origin", theme: "auto", context: {} });
+  expect(config.labels.submit).toBe("Submit");
 });
 
 test.each([
@@ -46,6 +49,20 @@ test.each([
     { endpoint: "/a", frames: { allowedOrigins: ["null"] } },
     "frames.allowedOrigins",
   ],
+  ["a text as headers", { endpoint: "/a", headers: "Bearer x" }, "headers"],
+  ["a list as headers", { endpoint: "/a", headers: [] }, "headers"],
+  ["an unknown credentials", { endpoint: "/a", credentials: true }, "credentials"],
+  ["a transport that isn't a function", { transport: {} }, "transport"],
+  ["a list as context", { endpoint: "/a", context: [] }, "context"],
+  ["an unknown mode", { endpoint: "/a", trigger: { mode: "click" } }, "trigger.mode"],
+  ["an unknown modifier", { endpoint: "/a", trigger: { modifier: "meta" } }, "trigger.modifier"],
+  ["a wrong shouldTrigger", { endpoint: "/a", shouldTrigger: "#x" }, "shouldTrigger"],
+  ["an unknown label", { endpoint: "/a", labels: { send: "Go" } }, "labels.send"],
+  ["an empty label", { endpoint: "/a", labels: { submit: "" } }, "labels.submit"],
+  ["an unknown theme", { endpoint: "/a", theme: "blue" }, "theme"],
+  ["a wrong beforeSend", { endpoint: "/a", beforeSend: {} }, "beforeSend"],
+  ["a wrong onSuccess", { endpoint: "/a", onSuccess: {} }, "onSuccess"],
+  ["a wrong onError", { endpoint: "/a", onError: {} }, "onError"],
   ["a misspelled option", { endpoint: "/a", endPoint: "/b" }, "endPoint"],
 ])("section 7: rejects %s and names the option", (_name, options, name) => {
   expect(() => resolveConfig(options as never)).toThrow(`[wrongclick] ${name} `);
@@ -53,4 +70,14 @@ test.each([
 
 test("section 7: rejects init() without options", () => {
   expect(() => resolveConfig(undefined as never)).toThrow("[wrongclick] endpoint ");
+});
+
+test("N1: needs no endpoint when transport is set", () => {
+  const transport = async () => {};
+  expect(resolveConfig({ transport }).transport).toBe(transport);
+});
+
+test("U9: keeps the English text of labels that aren't replaced", () => {
+  const { labels } = resolveConfig({ endpoint: "/a", labels: { submit: "Senden" } });
+  expect(labels).toMatchObject({ submit: "Senden", cancel: "Cancel" });
 });

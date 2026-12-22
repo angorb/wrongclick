@@ -1,7 +1,14 @@
 import { capturePage } from "./capture/page";
 import { type CapturedTarget, captureTarget, targetFromFrame } from "./capture/target";
-import { type InitOptions, resolveConfig } from "./config";
+import {
+  CONTEXT_HELP,
+  type ContextOption,
+  type InitOptions,
+  isContext,
+  resolveConfig,
+} from "./config";
 import { rememberFocus } from "./focus";
+import { createConnections } from "./frames/connections";
 import { findDisplay } from "./frames/display";
 import {
   type Point,
@@ -11,18 +18,31 @@ import {
   rectFromFrame,
   rectInWindow,
 } from "./frames/geometry";
-import { type OpenMessage, parseMessage, post } from "./frames/messages";
-import { claimDocument, isOwnedByInner, releaseDocument } from "./frames/ownership";
+import type { OpenMessage } from "./frames/messages";
+import { claimDocument, isInside, isOwnedByInner, releaseDocument } from "./frames/ownership";
 import { trackFrames } from "./frames/tracker";
+import { guarded, warn } from "./log";
+import { createPicker, pointOn } from "./picker";
 import { type ReportSession, startSession } from "./report-session";
-import { read, rectOf, windowOf } from "./safe-dom";
+import { isElement, read, rectOf, windowOf } from "./safe-dom";
 import { createTrigger } from "./trigger";
+import { openHighlightOverlay } from "./ui/highlight";
 
 export interface WrongclickInstance {
+  /** Opens the menu for an element, in every trigger mode. */
+  openFor(element: Element): void;
+  /** Lets the user point at an element, in every trigger mode. Esc cancels. */
+  startPicker(): void;
+  /** Replaces the `context` option. */
+  setContext(context: ContextOption): void;
+  enable(): void;
+  /** Leaves every right-click alone until enable(). A form that is open stays open. */
+  disable(): void;
+  /** Removes every listener and element. */
   destroy(): void;
 }
 
-/** Where the menu opens when the clicked element is in another frame of a frameset. */
+/** Where the menu opens when the selected element is in another frame of a frameset. */
 const ELSEWHERE: Point = { x: 24, y: 24 };
 
 export function init(options: InitOptions): WrongclickInstance {
@@ -30,8 +50,10 @@ export function init(options: InitOptions): WrongclickInstance {
   const root = window;
   const controller = new AbortController();
   const { signal } = controller;
-  const connectedFrames = new Map<Window, string>();
+  let isEnabled = true;
+  let context = config.context;
   let session: ReportSession | null = null;
+  let hoverHighlight: AbortController | null = null;
 
   /**
    * Opens the menu. `point` and `getRect` use the coordinates of `view`, the innermost window
@@ -44,8 +66,8 @@ export function init(options: InitOptions): WrongclickInstance {
     getRect: () => Rect | null,
     onClose?: () => void,
   ): void {
-    // Never replace a form the user has written in (U7).
-    if (session?.isOpen() && session.hasText()) return;
+    stopPickingEverywhere();
+    if (hasUnsentText()) return;
     session?.close();
 
     const display = findDisplay(view, root);
@@ -61,6 +83,7 @@ export function init(options: InitOptions): WrongclickInstance {
         const rect = display.isElsewhere ? null : getRect();
         return rect && rectInWindow(view, display.view, rect);
       },
+      getContext: () => context,
       onClose: () => {
         restoreFocus();
         onClose?.();
@@ -68,34 +91,14 @@ export function init(options: InitOptions): WrongclickInstance {
     });
   }
 
-  function onTrigger(event: MouseEvent, element: Element): void {
-    const point = { x: event.clientX, y: event.clientY };
-    const target = captureTarget(element, root, config.capture);
-    open(windowOf(element), point, target, () => rectOf(element));
+  /** A form the user has written in is never replaced (U7). */
+  function hasUnsentText(): boolean {
+    return Boolean(session?.isOpen() && session.hasText());
   }
 
-  function onMessage(event: MessageEvent): void {
-    if (!config.frames.allowedOrigins.includes(event.origin)) return;
-    const message = parseMessage(event.data);
-    const receiver = event.currentTarget as Window;
-    const frame = tracker.findFrame(receiver.document, event.source);
-    if (!message || !frame) return;
-    const source = event.source as Window;
-
-    // Without a window to show the menu, let the frame keep its native one (F7).
-    if (message.type === "hello" && findDisplay(receiver, root)) {
-      for (const known of connectedFrames.keys()) {
-        if (known.closed) connectedFrames.delete(known);
-      }
-      connectedFrames.set(source, event.origin);
-      post(source, event.origin, { type: "ready" });
-    }
-    if (message.type === "open") {
-      openFromFrame(receiver, frame, message, () => {
-        if (!source.closed) post(source, event.origin, { type: "closed" });
-      });
-      post(source, event.origin, { type: "opened" });
-    }
+  function openForElement(element: Element, point: Point): void {
+    const target = captureTarget(element, root, config.capture);
+    open(windowOf(element), point, target, () => rectOf(element));
   }
 
   function openFromFrame(
@@ -106,29 +109,140 @@ export function init(options: InitOptions): WrongclickInstance {
   ): void {
     const { point, rect } = message;
     const target = targetFromFrame(frame, message.target, root);
-    const getRect = () => (rect && read(frame, "isConnected") ? rectFromFrame(frame, rect) : null);
+    const getRect = () => rect && positionFromFrame(frame, rect);
     open(receiver, pointFromFrame(frame, point), target, getRect, onClose);
   }
 
-  const listenForTrigger = createTrigger((view) => !isOwnedByInner(view, root), onTrigger, signal);
+  function positionFromFrame(frame: Element, rect: Rect): Rect | null {
+    return read(frame, "isConnected") ? rectFromFrame(frame, rect) : null;
+  }
+
+  function showHover(view: Window, getRect: () => Rect | null): void {
+    hoverHighlight?.abort();
+    const display = findDisplay(view, root);
+    if (!display || display.isElsewhere) return;
+    hoverHighlight = new AbortController();
+    openHighlightOverlay(
+      display.view.document,
+      config.theme,
+      () => {
+        const rect = getRect();
+        return rect && rectInWindow(view, display.view, rect);
+      },
+      hoverHighlight.signal,
+    );
+  }
+
+  function stopPicking(): void {
+    if (picker.isRunning()) picker.stop();
+    if (!hoverHighlight) return;
+    hoverHighlight.abort();
+    hoverHighlight = null;
+  }
+
+  const isOurs = (view: Window) => isEnabled && !isOwnedByInner(view, root);
+
+  const listenForTrigger = createTrigger({
+    isActive: isOurs,
+    getOptions: () => config.trigger,
+    shouldTrigger: config.shouldTrigger,
+    onTrigger: (event, element) => {
+      openForElement(element, { x: event.clientX, y: event.clientY });
+    },
+    signal,
+  });
+
+  const connections = createConnections({
+    allowedOrigins: config.frames.allowedOrigins,
+    findFrame: (doc, source) => tracker.findFrame(doc, source),
+    trigger: config.trigger,
+    // Without a window to show the menu, let the frame keep its native one (F7).
+    canAnswer: (receiver) => isEnabled && findDisplay(receiver, root) !== null,
+    isPicking: () => picker.isRunning(),
+    onOpen: openFromFrame,
+    onHover: (receiver, frame, rect) => {
+      showHover(receiver, () => rect && positionFromFrame(frame, rect));
+    },
+    onCancelPicking: stopPickingEverywhere,
+  });
+
+  const picker = createPicker({
+    isActive: isOurs,
+    canEnter: (frame) => {
+      if (connections.isConnected(frame)) return true;
+      const inner = (frame as HTMLIFrameElement).contentDocument?.defaultView;
+      return Boolean(inner) && config.frames.sameOrigin && isOurs(inner as Window);
+    },
+    onHover: (element) => showHover(windowOf(element), () => rectOf(element)),
+    onPick: (element, point) => {
+      stopPickingEverywhere();
+      openForElement(element, point);
+    },
+    onCancel: stopPickingEverywhere,
+    signal,
+  });
+
+  function stopPickingEverywhere(): void {
+    stopPicking();
+    connections.setPicking(false);
+  }
+
+  claimDocument(root.document, () => instance.destroy());
   const tracker = trackFrames({
     root,
     includeFrames: config.frames.sameOrigin,
     attach: (view) => {
       listenForTrigger(view);
-      view.addEventListener("message", onMessage, { signal });
+      picker.attach(view);
+      view.addEventListener("message", connections.onMessage, { signal });
       session?.restoreIn(view);
     },
     signal,
   });
-  claimDocument(root.document);
 
-  return {
-    destroy() {
+  const instance: WrongclickInstance = {
+    openFor: guarded((element: Element) => {
+      if (signal.aborted || !isEnabled) return;
+      const isOnPage =
+        element &&
+        isElement(element) &&
+        read(element, "isConnected") &&
+        isInside(windowOf(element), root);
+      if (!isOnPage) {
+        warn("openFor() needs an element that is on this page or in one of its frames.");
+        return;
+      }
+      openForElement(element, pointOn(element));
+    }),
+    startPicker: guarded(() => {
+      if (signal.aborted || !isEnabled || hasUnsentText()) return;
       session?.close();
-      for (const [frame, origin] of connectedFrames) post(frame, origin, { type: "bye" });
+      picker.start();
+      connections.setPicking(true);
+    }),
+    setContext(newContext) {
+      if (isContext(newContext)) context = newContext;
+      else warn(`setContext() needs ${CONTEXT_HELP}. The old context stays in use.`);
+    },
+    enable() {
+      if (signal.aborted || isEnabled) return;
+      isEnabled = true;
+      connections.setEnabled(true);
+    },
+    disable() {
+      if (signal.aborted || !isEnabled) return;
+      stopPickingEverywhere();
+      isEnabled = false;
+      connections.setEnabled(false);
+    },
+    destroy() {
+      if (signal.aborted) return;
+      stopPickingEverywhere();
+      session?.close();
+      connections.setEnabled(false);
       controller.abort();
       releaseDocument(root.document);
     },
   };
+  return instance;
 }
