@@ -22,6 +22,9 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - `src/connect-frame.ts`: the entry point for cross-origin frames.
 - `src/trigger.ts`: whether a right-click is ours, and how we take it over.
 - `src/frames/tracker.ts`: finds every same-origin frame. `geometry.ts` converts coordinates and picks the window that shows the UI. `messages.ts` is the `postMessage` protocol.
+- `src/capture/`: everything read from the page. No UI, and nothing here sends anything. `privacy.ts` holds all privacy rules, and `text.ts` is the only code that collects text. `target.ts` and `page.ts` are the entry points.
+- `src/report/`: builds the payload and turns it into JSON. `src/payload-types.ts` has the payload types.
+- `src/safe-dom.ts`: `read(element, "property")`. Use it for every property of a host element.
 - `src/ui/root.ts`: the shadow root and the one modal `<dialog>` that holds all UI.
 - `scripts/serve.js`: test server. It is also the browsers' proxy, so any `*.test` host name works. Fixtures get a strict CSP.
 
@@ -34,6 +37,10 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 - **Create stylesheets with the constructor of the window that shows them.** They don't work across documents.
 - **Every listener gets the instance's `AbortSignal`**, so `destroy()` removes them all.
 - **Set styles through `element.style.x`**, never a `style` attribute or `<style>` tag (CSP).
+- **Read host elements through `read()`**, not `element.id`. `<input name="id">` replaces `form.id`, and any other property, with the input.
+- **Never add a second way to read text, attributes or values.** Go through `privacy.ts`, or a private value will leak.
+- **Never use `JSON.stringify` on objects or arrays.** Old Prototype.js versions break it. Use `serialize()`.
+- **Don't run a full selector path through `querySelectorAll` to check it.** WebKit takes seconds on large tables. Each step is unique among its siblings instead.
 - **No `instanceof HTMLElement`**: elements from another frame fail it. Use `localName` or `nodeType`.
 
 ## Conventions
@@ -48,4 +55,4 @@ First-time setup: `npm install`, then `npx playwright install --with-deps chromi
 
 ## Status
 
-Milestone 1 (scaffold and risk spike) is done. The menu is a placeholder: no capture, sending, options or accessibility work yet.
+Milestones 1 (scaffold and risk spike) and 2 (capture core) are done. The capture core is not connected to the UI yet, and the menu is still a placeholder: no sending, options or accessibility work.
