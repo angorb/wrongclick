@@ -1,6 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
-const PORT = 4321;
+// Not the default port of scripts/serve.js, so a server you started by hand can keep running.
+const PORT = 4322;
 
 export default defineConfig({
   testDir: "test/browser",
