@@ -179,20 +179,28 @@ test("criterion 3: a plain right-click is the same with and without the module",
     await page.evaluate((keep) => {
       if (!keep) window.wrongclick.destroy();
       const events: unknown[] = [];
-      Object.assign(window, { events });
+      const selectionChanges: unknown[] = [];
+      Object.assign(window, { events, selectionChanges });
+      // Counted separately, because browsers send it at varying moments after the click.
+      document.addEventListener("selectionchange", () => selectionChanges.push(1));
       for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup", "auxclick"]) {
         window.addEventListener(type, (event) => events.push([type, event.defaultPrevented]));
       }
-      for (const type of ["contextmenu", "focusin", "selectionchange"]) {
+      for (const type of ["contextmenu", "focusin"]) {
         document.addEventListener(type, (event) => events.push([type, event.defaultPrevented]));
       }
     }, withModule);
     const nodes = await page.evaluate(() => document.querySelectorAll("*").length);
-    await page.locator("[name=qty]").click({ button: "right" });
-    await page.locator("#total").click({ button: "right" });
+    for (const selector of ["[name=qty]", "#total"]) {
+      await page.locator(selector).click({ button: "right" });
+      // Time for the selectionchange event.
+      await page.waitForTimeout(150);
+    }
     return page.evaluate(
       (before) => ({
         events: (window as unknown as { events: unknown[] }).events,
+        selectionChanges: (window as unknown as { selectionChanges: unknown[] }).selectionChanges
+          .length,
         focused: document.activeElement?.getAttribute("name"),
         addedNodes: document.querySelectorAll("*").length - before,
       }),
