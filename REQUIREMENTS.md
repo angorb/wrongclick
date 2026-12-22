@@ -38,7 +38,7 @@ The name: you right-click on whatever's wrong.
 | T5 | `startPicker()` and `openFor(element)` must work in every mode, so a host can add its own button or keyboard shortcut. |
 | T6 | The modifier must be configurable: `alt`, `ctrl` or `shift`. |
 | T7 | When the module handles a right-click, the host's own context menu must not open too. When it doesn't, the event must pass through unchanged. |
-| T8 | `shouldTrigger(event, element)` should let the host exclude areas of the page. |
+| T8 | `shouldTrigger(event, element)` should let the host exclude areas of the page. The host cannot see inside a cross-origin frame, so `connectFrame()` accepts its own `shouldTrigger` for that frame. |
 
 **Why Alt is the default**
 
@@ -72,10 +72,10 @@ Page and element data must be captured **when the user right-clicks**, not at su
 | ID | Requirement |
 |---|---|
 | S1 | `selector`: the full CSS path from `html` to the element. It must match exactly that element at capture time. |
-| S2 | `shortSelector`: the shortest unique selector the module can build easily, preferring test attributes (`data-testid` and a configurable list), then a unique `id`. Falls back to `selector`. |
+| S2 | `shortSelector`: the shortest unique selector the module can build easily, preferring test attributes (`data-testid` and a configurable list), then a unique `id`. Falls back to `selector`. Inside `[data-wrongclick-private]` it must not use test attributes, because P3 omits them. |
 | S3 | IDs, classes and attribute values must be escaped correctly. |
 | S4 | SVG elements must work. |
-| S5 | For elements in open shadow roots, `shadowPath` lists one selector per root, outermost host first, and `selector` / `shortSelector` apply within the innermost root. Outside shadow DOM it is `null`. |
+| S5 | For elements in open shadow roots, `shadowPath` lists one selector per root, outermost host first, and `selector` / `shortSelector` apply within the innermost root. Outside shadow DOM it is `null`. Inside a shadow root there is no `html` element to start from, so `selector` starts at the root's top-level element, written as `tag:not(* > *)` when the path would otherwise be ambiguous. |
 | S6 | `getSelector(element)` should let the host replace the `selector` algorithm. |
 
 ### 4.2 Element details
@@ -100,14 +100,14 @@ Form values often explain a bug, but can also be confidential. The host decides 
 
 | ID | Requirement |
 |---|---|
-| P1 | Form values and the text of editable regions may appear only in `element.formValues`, under the rules in 4.3. They must not leak through element text or attributes (such as `value`), also when a parent element is selected. |
+| P1 | Form values and the text of editable regions may appear only in `element.formValues`, under the rules in 4.3. They must not leak through element text or attributes (such as `value`), also when a parent element is selected. Element text therefore excludes the options of selects and datalists, and everything in a document with `designMode` on. For elements inside an editable region, `href`, `title` and `alt` are omitted too. |
 | P2 | Attributes use an allowlist: `id`, `class`, `name`, `type`, `role`, `title`, `alt`, `href`, `aria-label` and the configured test attributes. The host can change it, but `value` is always excluded. |
 | P3 | Text and attributes other than `id` and `class` must be omitted for anything inside `[data-wrongclick-private]`, also when a parent element is selected. It overrides `[data-wrongclick-capture]`. |
-| P4 | `captureText: false` must turn off element text capture entirely. |
+| P4 | `captureText: false` must turn off element text capture entirely, including the `label` of captured form values. |
 | P5 | `beforeSend` must be able to redact any part of the payload, including URLs. |
 | P6 | The module must make no network request except the report itself. |
 
-**Known limits to document:** custom widgets built from plain elements show their value as ordinary text, so V1 does not control them; use `data-wrongclick-private` or `captureText`. A password field that a "show password" button has switched to a text input is recognized only by its `autocomplete` value; mark such fields private.
+**Known limits to document:** custom widgets built from plain elements show their value as ordinary text, so V1 does not control them; use `data-wrongclick-private` or `captureText`. A password field that a "show password" button has switched to a text input is recognized only by its `autocomplete` value; mark such fields private. A form submitted with GET puts its values in the address, so they can appear in `page.url`, `page.referrer` or a frame's `url`; use `beforeSend` to redact them.
 
 ### 4.5 Iframes
 
@@ -127,13 +127,13 @@ What is possible depends on the frame:
 | F4 | Parent and frame must communicate by `postMessage`, each checking the other's exact origin and source window and the message shape. Wildcard origins are not allowed. |
 | F5 | The endpoint, headers and context must stay in the parent and never be sent to a frame. |
 | F6 | The frame's own `capture` settings must be applied inside the frame, before anything is sent to the parent. |
-| F7 | If the parent does not answer, a connected frame must leave right-click untouched, never suppressing the native menu with nothing to replace it. |
+| F7 | If the parent does not answer, a connected frame must leave right-click untouched, never suppressing the native menu with nothing to replace it. The native menu has to be suppressed before the parent can reply, so if a connected parent stops responding without notice, one right-click may be lost. The frame must then disconnect and leave later right-clicks untouched. |
 | F8 | One right-click must open one menu. If a same-origin frame has its own `init()` instance, that instance handles it and the outer one skips the frame. |
 | F9 | `init()` must also work normally when the whole application runs inside someone else's iframe. |
 | F10 | The payload must identify the frame (see `frame` in section 5). `page` always describes the page that called `init()`. |
 | F11 | Selectors, `rect` and the uniqueness check (S1) are relative to the document containing the element. |
 | F12 | `destroy()` must also clean up every frame it attached to. |
-| F13 | Should support connected cross-origin frames nested more than one level deep. |
+| F13 | Should support connected cross-origin frames nested more than one level deep. `connectFrame()` accepts `allowedOrigins`, listing the origins that frame accepts as its own children. |
 
 **Implementation notes, to validate early:**
 
@@ -188,7 +188,7 @@ For an element in an iframe, `frame` is filled in. With form values captured, so
 {
   "frame": {
     "path": [
-      { "selector": "html > body > main > iframe", "url": "https://erp.example.internal/widgets/quantity" }
+      { "selector": "html > body > main > iframe", "shadowPath": null, "url": "https://erp.example.internal/widgets/quantity" }
     ],
     "url": "https://erp.example.internal/widgets/quantity",
     "title": "Quantity editor",
@@ -203,8 +203,8 @@ For an element in an iframe, `frame` is filled in. With form values captured, so
 }
 ```
 
-- `frame.path` lists each iframe from the outermost in: the selector of the iframe element in its parent document, and the URL of the page it contains. `frame.url` is the innermost one.
-- `formValues` is `null` when capture is off or the user left values out, and `[]` when it is on but nothing qualified. A multiple select reports `value` as an array.
+- `frame.path` lists each iframe from the outermost in: the selector of the iframe element in its parent document, and the URL of the page it contains. Each entry also has a `shadowPath`, with the same meaning as in S5, for an iframe that is itself inside an open shadow root. It is normally `null`. `frame.url` is the innermost one.
+- `formValues` is `null` when capture is off or the user left values out, and `[]` when it is on but nothing qualified. A multiple select reports `value` as an array. A control's `label` is `null` when it has none, when the label is private, or when `captureText` is `false`.
 - `context` holds the host's custom data. It is nested so custom names never collide with built-in ones.
 - `fields` holds answers to extra form fields.
 - `rect` is in CSS pixels, relative to the viewport of the document containing the element. `client.viewport` and `client.scroll` describe the page that called `init()`.
@@ -216,14 +216,14 @@ For an element in an iframe, `frame` is filled in. With form values captured, so
 
 | ID | Requirement |
 |---|---|
-| N1 | `endpoint` is required, and may be absolute or relative. |
+| N1 | `endpoint` is required unless `transport` is set, and may be absolute or relative. |
 | N2 | `headers` must accept an object or a sync/async function, called on every attempt so short-lived tokens stay fresh. |
 | N3 | `credentials` must map to the `fetch` option of the same name. Default `same-origin`, so existing session cookies work. |
 | N4 | `context` must accept an object or a sync/async function, evaluated at submit. If it throws, send the report with an empty `context` and log a warning. |
 | N5 | If `headers` throws, treat the submission as failed. |
 | N6 | Any 2xx response is success; the body is ignored. |
 | N7 | Redirects must count as failure. Otherwise an expired session that redirects to a login page returns 200 and looks like success. |
-| N8 | Timeout: 15 seconds, configurable. **[default]** |
+| N8 | Timeout: 15 seconds, configurable. **[default]** It covers the whole attempt, including the `context`, `headers` and `beforeSend` callbacks. |
 | N9 | No automatic retries. The user retries from the form. **[default]** |
 | N10 | `transport(payload, { signal })` must let the host replace `fetch` completely. It resolves on success and rejects on failure. |
 
@@ -286,10 +286,11 @@ By script tag:
 
 `openFor(element)`, `startPicker()`, `setContext(context)`, `enable()`, `disable()`, `destroy()`.
 
-`connectFrame({ parentOrigin, capture })` returns an object with `destroy()`.
+`connectFrame({ parentOrigin, capture, shouldTrigger, allowedOrigins })` returns an object with `destroy()`.
 
 ### Behavior
 
+- If `beforeSend` returns `false`, nothing is sent, and the form stays open with a "not sent" message and the user's text. If it throws, or returns anything that is not a payload, the submission fails and nothing is sent.
 - Invalid configuration must throw from `init()` with a message naming the option and the fix.
 - After `init()`, errors inside the module or in host callbacks must never reach the host as uncaught errors.
 - Calling `init()` twice must not create two menus: warn and replace the first instance.
@@ -316,7 +317,7 @@ By script tag:
 
 | ID | Requirement |
 |---|---|
-| L1 | `<frameset>` pages must work, treating each `<frame>` like an iframe. A frameset page has nowhere to display UI, so when `init()` runs there, the menu, form and highlight appear in the frame containing the selected element. |
+| L1 | `<frameset>` pages must work, treating each `<frame>` like an iframe. A frameset page has nowhere to display UI, so when `init()` runs there, the menu, form and highlight appear in the frame containing the selected element. If that frame is too small for the form, or is cross-origin (F5 keeps the settings out of it), they appear in the largest same-origin frame instead, without the highlight. |
 | L2 | Must work in quirks mode (pages with no or an old doctype). |
 | L3 | Must work when old libraries have altered built-in prototypes. For example, early Prototype.js versions add `Array.prototype.toJSON`, which makes `JSON.stringify` turn arrays into strings. The payload must still be correct. |
 | L4 | Must work over plain HTTP, where browsers disable some APIs. For example, `crypto.randomUUID()` is missing, so `reportId` needs another source such as `crypto.getRandomValues()`. |
@@ -346,6 +347,8 @@ By script tag:
 - Content of cross-origin frames that don't load the module can't be selected.
 - Elements in closed shadow roots resolve to their host element.
 - Browsers may not fire events on disabled controls. Picker mode must handle these.
+- Firefox reserves Shift + right-click, so `modifier: "shift"` does not work there.
+- Picker mode needs a pointer. For keyboard users, the host can offer a shortcut that calls `openFor(element)`.
 
 ## 10. Testing
 
