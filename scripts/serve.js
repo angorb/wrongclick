@@ -1,4 +1,4 @@
-// Serves the repository to the browser tests.
+// Serves the demo page and the browser test fixtures, with a mock feedback endpoint.
 //
 // It also answers proxy requests ("GET http://erp.test/... HTTP/1.1"). The tests use it as
 // their browser's proxy, so any made-up *.test host name reaches this server. That gives us
@@ -10,10 +10,17 @@ import { extname, join, normalize } from "node:path";
 const ROOT = join(import.meta.dirname, "..");
 const PORT = Number(process.env.PORT ?? 4321);
 
+const PUBLIC_FOLDERS = ["/dist/", "/demo/", "/test/fixtures/"];
+const MAX_REPORTS = 20;
+
+/** The latest reports, newest first. The demo page shows them. */
+const reports = [];
+
 const CONTENT_TYPES = {
   ".html": "text/html; charset=utf-8",
   ".js": "text/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8",
+  ".json": "application/json",
 };
 
 const STRICT_CSP = [
@@ -32,7 +39,15 @@ createServer(async (request, response) => {
     response.end("ok");
     return;
   }
-  if (!path.startsWith("/dist/") && !path.startsWith("/test/fixtures/")) {
+  if (path === "/") {
+    response.writeHead(302, { Location: "/demo/index.html" }).end();
+    return;
+  }
+  if (path.startsWith("/api/")) {
+    await answerApi(path, request, response);
+    return;
+  }
+  if (!PUBLIC_FOLDERS.some((folder) => path.startsWith(folder))) {
     response.writeHead(404).end("Not found");
     return;
   }
@@ -49,3 +64,40 @@ createServer(async (request, response) => {
     response.writeHead(404).end("Not found");
   }
 }).listen(PORT, "127.0.0.1", () => console.log(`Serving on http://localhost:${PORT}`));
+
+/** The mock endpoint, and variants that fail in every way a real one can. */
+async function answerApi(path, request, response) {
+  if (path === "/api/reports") {
+    response.writeHead(200, { "Content-Type": CONTENT_TYPES[".json"] });
+    response.end(JSON.stringify(reports));
+    return;
+  }
+
+  let body = "";
+  for await (const chunk of request) body += chunk;
+
+  switch (path) {
+    case "/api/feedback":
+      try {
+        reports.unshift(JSON.parse(body));
+      } catch {
+        response.writeHead(400).end("Not JSON");
+        return;
+      }
+      reports.length = Math.min(reports.length, MAX_REPORTS);
+      response.writeHead(204).end();
+      return;
+    case "/api/error":
+      response.writeHead(500).end("Something broke");
+      return;
+    case "/api/redirect":
+      // What an expired session looks like. /health stands in for a login page that returns 200.
+      response.writeHead(302, { Location: "/health" }).end();
+      return;
+    case "/api/slow":
+      setTimeout(() => response.writeHead(204).end(), 60_000).unref();
+      return;
+    default:
+      response.writeHead(404).end("Not found");
+  }
+}

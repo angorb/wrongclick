@@ -1,11 +1,9 @@
 import type { Point } from "../frames/geometry";
+import { create } from "./dom";
+import { labels } from "./labels";
 import { styles } from "./styles";
 
-export interface OpenMenu {
-  close(): void;
-}
-
-const TYPES = ["Bug report", "Suggestion", "Feature request", "Note"];
+export const UI_TAG = "wrongclick-ui";
 
 /** Events that must not reach the host's own handlers from inside our UI (I4). */
 const PRIVATE_EVENTS = [
@@ -30,44 +28,50 @@ const PRIVATE_EVENTS = [
   "paste",
 ];
 
+export interface Surface {
+  doc: Document;
+  /** Covers the whole viewport. Holds the panel and the highlight. */
+  dialog: HTMLDialogElement;
+  /** The visible box, placed near the click. */
+  panel: HTMLElement;
+  /** Aborts when the surface closes. */
+  signal: AbortSignal;
+  /** Called for Esc and for a click outside the panel. */
+  onDismiss: () => void;
+  close(): void;
+}
+
 /**
- * Opens the menu in `doc` at `point`, and a message box once a type is chosen.
+ * Opens an empty panel in `doc` near `point`.
  *
  * Everything sits in one modal <dialog>. That puts it above any modal the host has open and
  * makes the rest of the page inert, so a host focus trap can't take the focus back (I3).
  */
-export function openMenu(doc: Document, point: Point): OpenMenu {
+export function openSurface(doc: Document, point: Point): Surface {
   const view = doc.defaultView as Window & typeof globalThis;
   const controller = new AbortController();
   const { signal } = controller;
 
-  const host = doc.createElement("wrongclick-ui");
+  const host = doc.createElement(UI_TAG);
   const shadow = host.attachShadow({ mode: "open" });
   // A constructed stylesheet only works in the document whose window created it.
   const sheet = new view.CSSStyleSheet();
   sheet.replaceSync(styles);
   shadow.adoptedStyleSheets = [sheet];
 
-  const dialog = doc.createElement("dialog");
-  dialog.setAttribute("aria-label", "Feedback");
-  const panel = doc.createElement("div");
-  panel.className = "panel";
-  dialog.append(panel);
+  // tabindex keeps the focus in the panel after a click on its text, so Esc still reaches us.
+  const panel = create(doc, "div", { class: "panel", tabindex: "-1" });
+  const dialog = create(doc, "dialog", { "aria-label": labels.dialog }, [panel]);
   shadow.append(dialog);
 
+  const surface: Surface = { doc, dialog, panel, signal, onDismiss: close, close };
+
   function close(): void {
+    if (signal.aborted) return;
     controller.abort();
+    // Closing a modal dialog gives the focus back to where it was.
     dialog.close();
     host.remove();
-  }
-
-  function showMessageBox(type: string): void {
-    const message = doc.createElement("textarea");
-    message.setAttribute("aria-label", type);
-    panel.removeAttribute("role");
-    panel.replaceChildren(message);
-    placePanel();
-    message.focus();
   }
 
   function placePanel(): void {
@@ -77,33 +81,35 @@ export function openMenu(doc: Document, point: Point): OpenMenu {
     panel.style.top = `${Math.max(0, Math.min(point.y, maxY))}px`;
   }
 
-  panel.setAttribute("role", "menu");
-  for (const type of TYPES) {
-    const item = doc.createElement("button");
-    item.type = "button";
-    item.setAttribute("role", "menuitem");
-    item.textContent = type;
-    item.addEventListener("click", () => showMessageBox(type));
-    panel.append(item);
-  }
-
   dialog.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape") return;
+    if (event.key !== "Escape" || event.isComposing) return;
     // Handling the key ourselves stops Chrome from closing the dialog on its own.
     event.preventDefault();
-    close();
+    surface.onDismiss();
+  });
+  dialog.addEventListener("cancel", (event) => {
+    event.preventDefault();
+    surface.onDismiss();
+  });
+  dialog.addEventListener("pointerdown", (event) => {
+    if (event.target !== dialog || event.button !== 0) return;
+    event.preventDefault();
+    surface.onDismiss();
   });
   for (const type of PRIVATE_EVENTS) {
     host.addEventListener(type, (event) => event.stopPropagation());
   }
   shieldFromFocusTraps(view, host, signal);
 
+  // The panel changes size with its content, and the dialog with the window.
+  const resizeObserver = new view.ResizeObserver(placePanel);
+  resizeObserver.observe(panel);
+  resizeObserver.observe(dialog);
+  signal.addEventListener("abort", () => resizeObserver.disconnect());
+
   doc.documentElement.append(host);
   dialog.showModal();
-  placePanel();
-  (panel.firstElementChild as HTMLElement).focus();
-
-  return { close };
+  return surface;
 }
 
 /**

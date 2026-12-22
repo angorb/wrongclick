@@ -89,13 +89,13 @@ for (const name of [
     const y = 180;
     const clicked = innermostFrame(page);
     await clicked.evaluate(() => {
-      window.addEventListener("pointerdown", () => {
-        document.title = "clicked";
+      window.addEventListener("pointermove", () => {
+        document.title = "pointer was here";
       });
     });
     await altRightClick(page, x, y);
     await expectMenuAt(page, x, y);
-    expect(await clicked.title()).toBe("clicked");
+    expect(await clicked.title()).toBe("pointer was here");
     await chooseTypeAndWrite(page, page);
     expect(cspViolations).toEqual([]);
   });
@@ -150,4 +150,16 @@ test("L1 L2: a right-click in a frameset opens the menu in the clicked frame", a
   await expect(nav.getByRole("menu")).toHaveCount(0);
   await chooseTypeAndWrite(page, main);
   expect(cspViolations).toEqual([]);
+});
+
+test("L1 U7: a right-click in another frame doesn't discard the text", async ({ page }) => {
+  await page.goto(fixture("frameset.html"));
+  const main = page.frame("main");
+  const nav = page.frame("nav");
+  if (!main || !nav) throw new Error("The frameset has no frames");
+  await altRightClick(page, 500, 200);
+  await chooseTypeAndWrite(page, main);
+  await altRightClick(page, 100, 200);
+  await expect(nav.getByRole("menu")).toHaveCount(0);
+  await expect(main.getByRole("textbox", { name: "Message" })).toHaveValue("Total is wrong");
 });

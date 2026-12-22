@@ -1,44 +1,61 @@
-import { findDisplayWindow, type Point, pointFromFrame, pointInWindow } from "./frames/geometry";
+import { capturePage } from "./capture/page";
+import { captureTarget } from "./capture/target";
+import { type InitOptions, resolveConfig } from "./config";
+import {
+  findDisplayWindow,
+  type Point,
+  pointFromFrame,
+  pointInWindow,
+  rectInWindow,
+} from "./frames/geometry";
 import { parseMessage, post } from "./frames/messages";
 import { trackFrames } from "./frames/tracker";
-import { claimEvent, isTriggered } from "./trigger";
-import { type OpenMenu, openMenu } from "./ui/root";
-
-export interface InitOptions {
-  frames?: {
-    /** Exact origins of cross-origin frames that may call connectFrame(). */
-    allowedOrigins?: string[];
-  };
-}
+import { type ReportSession, startSession } from "./report-session";
+import { read, windowOf } from "./safe-dom";
+import { createTrigger } from "./trigger";
 
 export interface WrongclickInstance {
   destroy(): void;
 }
 
-export function init(options: InitOptions = {}): WrongclickInstance {
-  const allowedOrigins = options.frames?.allowedOrigins ?? [];
+export function init(options: InitOptions): WrongclickInstance {
+  const config = resolveConfig(options);
   const root = window;
   const controller = new AbortController();
   const { signal } = controller;
   const connectedFrames = new Map<Window, string>();
-  let menu: OpenMenu | null = null;
+  let session: ReportSession | null = null;
 
-  /** Opens the menu for a click at `point` in the window `clicked`. */
-  function open(clicked: Window, point: Point): void {
-    const display = findDisplayWindow(clicked, root);
-    menu?.close();
-    menu = openMenu(display.document, pointInWindow(clicked, display, point));
+  /** Opens the menu for `element`, with the pointer at `point` in the element's window. */
+  function open(element: Element, point: Point): void {
+    // Never replace a form the user has written in (U7).
+    if (session?.isOpen() && session.hasText()) return;
+    session?.close();
+
+    const view = windowOf(element);
+    const display = findDisplayWindow(view, root);
+    session = startSession(config, {
+      doc: display.document,
+      point: pointInWindow(view, display, point),
+      capturedAt: new Date(),
+      page: capturePage(root),
+      target: captureTarget(element, root, config.capture),
+      getRect: () => {
+        if (!read(element, "isConnected")) return null;
+        const rect = read(element, "getBoundingClientRect").call(element);
+        return rectInWindow(view, display, rect);
+      },
+    });
   }
 
-  function onContextMenu(event: MouseEvent): void {
-    if (!isTriggered(event)) return;
-    const target = event.composedPath()[0] as Element;
-    claimEvent(event);
-    open(target.ownerDocument.defaultView as Window, { x: event.clientX, y: event.clientY });
-  }
+  const listenForTrigger = createTrigger(
+    () => true,
+    (event, target) => open(target, { x: event.clientX, y: event.clientY }),
+    signal,
+  );
 
   function onMessage(event: MessageEvent): void {
-    if (!allowedOrigins.includes(event.origin)) return;
+    if (!config.frames.allowedOrigins.includes(event.origin)) return;
     const message = parseMessage(event.data);
     const receiver = event.currentTarget as Window;
     const frame = findFrame(receiver.document, event.source);
@@ -50,7 +67,8 @@ export function init(options: InitOptions = {}): WrongclickInstance {
       post(source, event.origin, { type: "ready" });
     }
     if (message.type === "open") {
-      open(receiver, pointFromFrame(frame, message.point));
+      // Until frames send their own element (milestone 4), this reports the iframe itself.
+      open(frame, pointFromFrame(frame, message.point));
       post(source, event.origin, { type: "opened" });
     }
   }
@@ -58,7 +76,7 @@ export function init(options: InitOptions = {}): WrongclickInstance {
   trackFrames(
     root,
     (view) => {
-      view.addEventListener("contextmenu", onContextMenu, { capture: true, signal });
+      listenForTrigger(view);
       view.addEventListener("message", onMessage, { signal });
     },
     signal,
@@ -66,7 +84,7 @@ export function init(options: InitOptions = {}): WrongclickInstance {
 
   return {
     destroy() {
-      menu?.close();
+      session?.close();
       for (const [frame, origin] of connectedFrames) post(frame, origin, { type: "bye" });
       controller.abort();
     },

@@ -3,6 +3,11 @@ export interface Point {
   y: number;
 }
 
+export interface Rect extends Point {
+  width: number;
+  height: number;
+}
+
 /**
  * Converts a point inside a frame to the coordinates of the document that holds the frame.
  * Handles the frame's border and padding, and frames resized with a CSS scale.
@@ -31,6 +36,13 @@ export function pointInWindow(from: Window, to: Window, point: Point): Point {
     current = current.parent;
   }
   return result;
+}
+
+/** A rectangle in `from`, converted to the coordinates of `to`. */
+export function rectInWindow(from: Window, to: Window, rect: DOMRect): Rect {
+  const start = pointInWindow(from, to, { x: rect.left, y: rect.top });
+  const end = pointInWindow(from, to, { x: rect.right, y: rect.bottom });
+  return { x: start.x, y: start.y, width: end.x - start.x, height: end.y - start.y };
 }
 
 function showsFrameset(view: Window): boolean {

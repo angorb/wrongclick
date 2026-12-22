@@ -1,5 +1,5 @@
 import { type FrameMessage, parseMessage, post } from "./frames/messages";
-import { claimEvent, isTriggered } from "./trigger";
+import { createTrigger } from "./trigger";
 
 export interface ConnectFrameOptions {
   /** Exact origin of the page that called init(), such as "https://erp.example.internal". */
@@ -32,19 +32,21 @@ export function connectFrame({ parentOrigin }: ConnectFrameOptions): FrameConnec
     if (message?.type === "opened") clearTimeout(replyTimer);
   }
 
-  function onContextMenu(event: MouseEvent): void {
+  const listenForTrigger = createTrigger(
     // Without a parent there is nothing to replace the native menu, so leave it alone (F7).
-    if (!connected || !isTriggered(event)) return;
-    claimEvent(event);
-    send({ type: "open", point: { x: event.clientX, y: event.clientY } });
-    clearTimeout(replyTimer);
-    replyTimer = window.setTimeout(() => {
-      connected = false;
-    }, REPLY_TIMEOUT_MS);
-  }
+    () => connected,
+    (event) => {
+      send({ type: "open", point: { x: event.clientX, y: event.clientY } });
+      clearTimeout(replyTimer);
+      replyTimer = window.setTimeout(() => {
+        connected = false;
+      }, REPLY_TIMEOUT_MS);
+    },
+    signal,
+  );
 
   window.addEventListener("message", onMessage, { signal });
-  window.addEventListener("contextmenu", onContextMenu, { capture: true, signal });
+  listenForTrigger(window);
   // The parent may call init() after this frame loads, so ask again when the pointer arrives.
   document.addEventListener(
     "pointerover",

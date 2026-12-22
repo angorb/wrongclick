@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Order 1042</title>
+    <script src="/test/fixtures/record.js"></script>
+    <script src="/dist/wrongclick.min.js"></script>
+  </head>
+  <body>
+    <main>
+      <h1>Order 1042</h1>
+      <form data-wrongclick-capture>
+        <label>Quantity <input name="qty" value="1" /></label>
+        <label>Password <input name="pass" type="password" value="hunter2" /></label>
+        <label><input name="rush" type="checkbox" checked /> Rush order</label>
+        <button id="save" type="button">Save</button>
+      </form>
+      <p>Total: <b id="total" class="total" data-testid="order-total">$240.00</b></p>
+    </main>
+    <script src="/test/fixtures/init.js"></script>
+  </body>
+</html>

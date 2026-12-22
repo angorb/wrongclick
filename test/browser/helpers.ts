@@ -68,7 +68,7 @@ export async function expectMenuAt(owner: Page | Frame, x: number, y: number): P
   const menu = owner.getByRole("menu");
   await expect(menu).toBeVisible();
   // boundingBox() is always relative to the top page, also for elements in frames.
-  const box = await menu.boundingBox();
+  const box = await owner.locator("wrongclick-ui .panel").boundingBox();
   expect(Math.abs((box?.x ?? Number.NaN) - x)).toBeLessThanOrEqual(1);
   expect(Math.abs((box?.y ?? Number.NaN) - y)).toBeLessThanOrEqual(1);
 }
@@ -77,5 +77,5 @@ export async function expectMenuAt(owner: Page | Frame, x: number, y: number): P
 export async function chooseTypeAndWrite(page: Page, owner: Page | Frame): Promise<void> {
   await owner.getByRole("menuitem", { name: "Bug report" }).click();
   await page.keyboard.type("Total is wrong");
-  await expect(owner.getByRole("textbox", { name: "Bug report" })).toHaveValue("Total is wrong");
+  await expect(owner.getByRole("textbox", { name: "Message" })).toHaveValue("Total is wrong");
 }
