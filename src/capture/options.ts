@@ -1,3 +1,5 @@
+import { isOneOf, isWholeNumber, type Rule, resolveOptions } from "../options";
+
 export interface CaptureOptions {
   /** Set to false to never capture element text or labels. Default true. */
   captureText?: boolean;
@@ -31,8 +33,9 @@ const DEFAULTS: ResolvedCapture = {
   getSelector: undefined,
 };
 
-/** For each option: a check, and what to say when it fails. */
-const RULES: Record<keyof CaptureOptions, [(value: unknown) => boolean, string]> = {
+const isCount = (value: unknown) => isWholeNumber(value, 0);
+
+const RULES: Record<keyof CaptureOptions, Rule> = {
   captureText: [(value) => typeof value === "boolean", "true or false"],
   attributes: [isNameList, "an array of attribute names"],
   testAttributes: [isNameList, "an array of attribute names"],
@@ -48,31 +51,14 @@ const RULES: Record<keyof CaptureOptions, [(value: unknown) => boolean, string]>
 
 /** Checks the host's `capture` option and fills in the defaults. */
 export function resolveCapture(options: CaptureOptions = {}): ResolvedCapture {
-  const resolved: Record<string, unknown> = { ...DEFAULTS };
-
-  for (const [name, value] of Object.entries(options)) {
-    if (value === undefined) continue;
-    const rule = Object.hasOwn(RULES, name) ? RULES[name as keyof CaptureOptions] : undefined;
-    if (!rule) {
-      const known = Object.keys(RULES).join(", ");
-      throw new Error(`[wrongclick] capture.${name} is not an option. Use one of: ${known}.`);
-    }
-    const [isValid, expected] = rule;
-    if (!isValid(value)) throw new Error(`[wrongclick] capture.${name} must be ${expected}.`);
-    // P2: "value" could hold what a user typed, so nothing after this point may see it.
-    resolved[name] = Array.isArray(value)
-      ? value.filter((attribute) => attribute.toLowerCase() !== "value")
-      : value;
-  }
-  return resolved as unknown as ResolvedCapture;
-}
-
-function isOneOf(value: unknown, allowed: string[]): boolean {
-  return allowed.includes(value as string);
-}
-
-function isCount(value: unknown): boolean {
-  return Number.isInteger(value) && Number(value) >= 0;
+  const resolved = resolveOptions("capture.", options, DEFAULTS, RULES);
+  // P2: "value" could hold what a user typed, so nothing after this point may see it.
+  const withoutValue = (names: string[]) => names.filter((name) => name.toLowerCase() !== "value");
+  return {
+    ...resolved,
+    attributes: withoutValue(resolved.attributes),
+    testAttributes: withoutValue(resolved.testAttributes),
+  };
 }
 
 function isNameList(value: unknown): boolean {
